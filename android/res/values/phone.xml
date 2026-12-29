@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="add_by_voice">Add a task by voice</string>
+    <string name="reminders">Reminders</string>
+    <string name="spoken_reminders">Spoken reminders</string>
+    <string name="bolt">Bolt</string>
+    <string name="hey_bolt">“Hey Bolt”</string>
+    <style name="Panel" parent="@android:style/Theme.Translucent.NoTitleBar" />
+</resources>

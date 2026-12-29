@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+.buildozer/
+/bin/
+venv/
+.venv/
+# The voice files that tools/get_voices.py fetches, about 300 MB
+/voice/
+# A person's own tasks, and the key that signs the app: never in here
+*.db
+*.keystore
+*.jks

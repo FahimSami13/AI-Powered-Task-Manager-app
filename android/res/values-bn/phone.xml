@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="add_by_voice">মুখে বলে কাজ যোগ করুন</string>
+    <string name="reminders">মনে করিয়ে দেওয়া</string>
+    <string name="spoken_reminders">মুখে বলে মনে করিয়ে দেওয়া</string>
+    <string name="bolt">বোল্ট</string>
+    <string name="hey_bolt">“হেই বোল্ট”</string>
+</resources>
