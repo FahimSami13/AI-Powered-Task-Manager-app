@@ -3,9 +3,9 @@
 A task app for Android with an assistant called **Bolt**, who talks with you in English and Bangla.
 Say "Hey Bolt", even when the app is closed, and it adds tasks, reads out your day and reminds you out loud.
 
-### [⬇ Download the app for Android](https://github.com/FahimSami13/AI-Powered-Task-Manager-app/releases/latest/download/TaskManager.apk)
+### [⬇ Download the app for Android](https://github.com/FahimSami13/AI-Powered-Task-Manager-app/raw/main/download/TaskManager.apk)
 
-About 49 MB, free, no account needed. বাংলায়: উপরের লিংকে চাপ দিন, ফাইলটি নামলে সেটি খুলে Install চাপুন।
+Version 7.1, about 49 MB, free, no account needed. বাংলায়: উপরের লিংকে চাপ দিন, ফাইলটি নামলে সেটি খুলে Install চাপুন।
 
 | Your day | Talk to Bolt | Every morning |
 | :---: | :---: | :---: |
@@ -41,7 +41,7 @@ For phones with Android 7 or newer and a 64-bit processor, which nearly all phon
    it goes on later where it stopped. "Only ears and voice (300 MB)" leaves out the free talk.
 
 **A newer version** goes over the old one the same way. Your tasks stay. Open the app once afterwards.
-All versions are on the [releases page](https://github.com/FahimSami13/AI-Powered-Task-Manager-app/releases).
+The link above always gives the newest one.
 
 ## Start it on a computer
 
