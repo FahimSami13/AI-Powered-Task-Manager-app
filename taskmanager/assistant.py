@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
 
-from . import about, bangla, bangla_sense, banglish, chat, errands, facts, lang, morning, ordinary, project_sense, sense
+from . import about, bangla, bangla_sense, banglish, chat, errands, facts, lang, morning, ordinary, orders, project_sense, sense
 from .bangla import plain
 from .agenda import is_overdue
 from .backgrounds import DARK, partner
@@ -46,6 +46,7 @@ _WAKING = re.compile(r"wake up\b|ঘুম থেকে ওঠা", re.I)  # nob
 _IT = {"it", "that", "this", "that one", "this one", "the last one", "এটা", "ওটা", "সেটা", "এইটা", "ঐটা", "এটি", "ওটি", "এটাকে", "ওটাকে"}
 
 
+_FIRST = {"first task", "first one", "first", "the first task", "the first one", "the first", "প্রথম কাজ", "প্রথম কাজটা", "প্রথমটা"}
 _NO_NAME = {"task", "a task", "one", "কাজ", "কাজটা", "কাজটি", "একটা কাজ"}
 
 
@@ -90,7 +91,8 @@ class Assistant(Thread, Company, Deeds, Projects):
         self._missed = ""     # what they said when we did not understand
         self._changed = None  # the tasks before and after the last change, to undo it
         self._same_time = None  # when all of them are due
-        self._same_project = None  # and where all of them go
+        self._same_place = None  # and where all of them go
+        self._opened = None, 0  # the section or project they made or opened, and in which turn
         self._took_back = False  # just now
         self._changed_at = 0  # the turn of that last change
         self._several = False  # in the middle of a sentence with more than one command
@@ -133,9 +135,9 @@ class Assistant(Thread, Company, Deeds, Projects):
                 or command.kind == "add" and (not command.title and not _REMIND_ME.search(text) or not (command.day or command.time) and chat.tells(text)) or chat.is_go_on(text)
                 or command.kind == "done" and not command.everything and not best(command.title, self.store.tasks()))
 
-    def latest(self):
-        """The task that was added last, to show what was saved."""
-        return sorted(self.store.tasks(), key=lambda x: x.id)[-1:]
+    def latest(self, many=1):
+        """The task that was added last, to show what was saved. Or the last few of them."""
+        return sorted(self.store.tasks(), key=lambda x: x.id)[-many:]
 
     # ------------------------------------------------ hearing
 
@@ -157,8 +159,12 @@ class Assistant(Thread, Company, Deeds, Projects):
         split = bangla_sense.split if lang.of(text) == "bn" else sense.split
         now = self.clock()
         self._turn, self._step = self._turn + 1, False
+        self._from_the_other()
+        mine = self._mine(now)
+        text = orders.apart(orders.aliased(orders.repaired(text), mine), mine)
         text = self._in_the_thread(self._with_the_person(text, now), now)
         for_all, those = project_sense.for_all(text, self.store.projects(), self._project_here(self.store.projects(), now))
+        for_all, those = (orders.Place("project", for_all, ""), those) if for_all else orders.for_all(text, now, self._mine(now))
         first = self._understand(text, now)
         parts = [text] if self._goes_on(text, first, now) else facts.split(text, now, lambda words: self._understand(words, now).kind in ("hello", "how")) or ([text] if first.kind in _ONE_THING else split(text, self._stands_alone))
         if for_all and first.kind == "add":
@@ -201,9 +207,9 @@ class Assistant(Thread, Company, Deeds, Projects):
             return bool(command.title or command.everything)
         return command.kind not in ("unknown", "yes", "no", "silence", "praise", "feeling", "again", "hearing", "talk", "wonder", "itself", "sum")
 
-    def _hear_several(self, parts, project=None):
+    def _hear_several(self, parts, place=None):
         """"Add milk and call Rahim": one after the other, without a question in between."""
-        self._waiting, self._several, self._same_project = None, True, project
+        self._waiting, self._several, self._same_place = None, True, place
         timed = [c for c in (self._understand(p, self.clock()) for p in parts) if c.kind == "add" and (c.day or c.time)]
         self._same_time = timed[0] if len(timed) == 1 and len(parts) == 2 else None  # "call the plumber and pay the rent tomorrow"
         days, replies = self._days_of(parts, self.clock()), []
@@ -211,7 +217,7 @@ class Assistant(Thread, Company, Deeds, Projects):
             for part, self._that_day in zip(parts, days):
                 replies.append(self._hear_one(part))
         finally:
-            self._several, self._same_project, self._that_day = False, None, None
+            self._several, self._same_place, self._that_day = False, None, None
         added = [r.tasks[0] for r in replies if r.added]
         texts = [r.text for r in replies if not r.added]
         noted = t("I'll remember that.")
@@ -257,7 +263,19 @@ class Assistant(Thread, Company, Deeds, Projects):
         lately = now - timedelta(days=30)
         ticked = [x for x, at in self.store.finished(50) if at >= lately]
         projects = self.store.projects()
-        return sense.Mine(self.store.tasks(), self.store.sections(), projects, ticked, self._project_here(projects, now))
+        return sense.Mine(self.store.tasks(), self.store.sections(), projects, ticked, self._project_here(projects, now), self._there())
+
+    def look_at(self, project_id):
+        """This project is open on the screen now, or None."""
+        if self.here and not project_id:  # they left it
+            self._opened = None, 0
+        self.here = project_id
+
+    def _there(self):
+        """The section or project they made or opened just before, where the next task goes."""
+        place, turn = self._opened
+        groups = place and turn >= self._turn - 1 and getattr(self.store, place.kind + "s")() or ()
+        return next((orders.Place(place.kind, g, "") for g in groups if g.id == place.group.id), None)
 
     def hints(self):
         """What the ears may expect to hear now. The listener uses it in another thread, so it no longer needs the store."""
@@ -274,7 +292,8 @@ class Assistant(Thread, Company, Deeds, Projects):
                 return 2
             return int(command.kind != "unknown" and command.means != "other" or command.means == "question")
 
-        return Hints([about.ASSISTANT, *(x.title for x in mine.tasks)] + [g.name for g in (*mine.sections, *mine.projects)], makes_sense)
+        newest = sorted(mine.tasks, key=lambda x: -x.id)
+        return Hints([about.ASSISTANT, *(x.title for x in newest)], makes_sense, [g.name for g in (*mine.sections, *mine.projects)])
 
     def _understand(self, text, now):
         return self._read(text, now, self._mine(now), self.store.told())
@@ -284,7 +303,14 @@ class Assistant(Thread, Company, Deeds, Projects):
             return every_morning
         if re.match(r"read (?!(?:out|aloud|me|to|my|all|the task)\b)", text, re.I) and pull_when(text, now).repeat:  # "read the bible every morning"
             text = "add " + text
+        text = orders.repaired(text)
+        if last := orders.the_last(text):
+            return self._about_the_last(last, now, mine, told)
+        if order := orders.read(text, now, mine) or orders.all_in_a_place(text, mine) or orders.its_place(text, mine):
+            return self._typed_again(order)
         command = understand(text, now, mine.sections, mine.projects)
+        if command.kind not in ("add_section", "add_project") and (made := orders.new_place(text)):
+            return self._typed_again(made)
         read = bangla_sense.read if lang.of(text) == "bn" else sense.read
         about = project_sense.read(text, now, command, mine) or ordinary.read(text, now, command, mine)
         asked = facts.read(text, now) if about and about.kind == "remember" else None
@@ -309,6 +335,19 @@ class Assistant(Thread, Company, Deeds, Projects):
         if (command.kind == "wonder" or command.kind == "unknown" and command.means == "question" or command.kind == "list" and ordinary.HOW_TO_START.match(text)) and (what := ordinary.opinion(text)):
             command = Command("talk", command.title or text, means=what)
         return self._typed_again(ordinary.without_article(command))
+
+    def _about_the_last(self, last, now, mine, told):
+        """"Delete the last added task": the same as "delete it", for the newest one."""
+        if not last.text:
+            return Command("newest")
+        if not last.many:
+            return Command("wrong")
+        command = self._read(last.text, now, mine, told)
+        if place := orders.place_for_it(last.text, mine):
+            command = Command("place", "it", **{place.kind: place.group}, missing=() if place.group else (place.kind, place.name))
+        if command.kind not in ("move", "delete", "done", "place") and (when := orders.time_for_it(last.text, now)):
+            command = Command("move", "it", when.day, when.time, when.day_guessed)
+        return replace(command, title=orders.newest(last.many)) if last.many > 0 and command.title.casefold() in {*_IT, *THEM} else command
 
     def _typed_again(self, command):
         """Names in the English letters that they typed."""
@@ -356,7 +395,7 @@ class Assistant(Thread, Company, Deeds, Projects):
             answer = getattr(self, "_answer_" + waiting[0])(command, text, now, *waiting[1:])
             if answer:
                 return answer
-        if self._task_we_mean():
+        if self._task_we_mean() and not orders.how_many(command.title):
             better = correction(text, now, self.store.sections(), self.store.projects())
             if better:
                 reply = getattr(self, "_do_" + better.kind)(better, now)
@@ -372,6 +411,9 @@ class Assistant(Thread, Company, Deeds, Projects):
         if not self._several and not waiting and self._planning(now) and (reply := self._in_the_plan(command, text, now)):
             return reply
         command = self._doing = self._it_in_the_deed(command)
+        if (many := orders.how_many(command.title)) > 1:  # "the last two tasks"
+            self._lately = tuple(x.id for x in self.latest(many)), now, self._turn
+            command = self._doing = replace(command, title="them")
         if command.title.casefold() in THEM and command.kind in ("move", "delete", "done", "place", "untime"):
             if len(self._spoken_of()) > 1:
                 return self._with_all(command, now)
@@ -395,14 +437,22 @@ class Assistant(Thread, Company, Deeds, Projects):
     def _answer_title(self, command, text, now, half_made):
         if command.kind == "no":
             return Reply(t("Okay, never mind."))
-        if command.kind not in ("add", "unknown", "errand", "talk", "wonder", "again", "silence") and not command.kind.startswith("add_"):
+        if command.kind not in ("add", "unknown", "errand", "talk", "wonder", "again", "silence") and not command.kind.startswith("add_") and not self._may_be_a_name(command, text):
             return None  # they went on with something else
         given = command if command.kind == "add" else self._as_title(text, now)
         return self._do_add(replace(given, day=given.day or half_made.day, time=given.time or half_made.time,
                                     section=given.section or half_made.section, repeat=given.repeat or half_made.repeat,
                                     project=given.project or half_made.project), now)
 
+    def _may_be_a_name(self, command, text):
+        """"Finish the report" is a new task, when they have no report to finish."""
+        return (command.kind in ("done", "undone", "delete", "move", "rename", "place", "when", "about", "repeat", "whether", "open", "list") and len(text.split()) > 1
+                and not (command.everything or command.week or orders.how_many(command.title) or command.title.casefold() in _IT) and command.screen in ("", "projects")
+                and text.split()[0].lower() in orders.VERBS and not best(command.title or text, self.store.tasks()))
+
     def _as_title(self, text, now):
+        if named := orders.name_only(text, now, self._mine(now)):
+            return named
         found = pull_when(self._tidy(text), now)
         return Command("add", capital(found.rest), found.day, found.time, found.day_guessed, repeat=found.repeat)
 
@@ -618,10 +668,12 @@ class Assistant(Thread, Company, Deeds, Projects):
             return self._answer_when(c, self._saying, now, self._spoken_of()[0].id, c)
         if not c.title:
             return self._ask(t("What should I call it?"), "title", c)
-        if self._several and self._same_project and not (c.section or c.project):
-            c = replace(c, project=self._same_project)
+        if self._several and self._same_place and not (c.section or c.project):
+            c = replace(c, **{self._same_place.kind: self._same_place.group})
         if self._step and not (c.section or c.project or c.missing):  # "then buy the paint"
             c = replace(c, project=self._steps_go_to())
+        if not (c.section or c.project or c.missing or c.means == "own") and (there := self._there()):  # "create a section gym", "add leg day"
+            c = replace(c, **{there.kind: there.group})
         if self.here and not (c.section or c.project or c.missing):  # it is open in front of them
             c = replace(c, project=next((p for p in self.store.projects() if p.id == self.here), None))
         if c.missing == ("project", "") or c.missing[:1] == ("project",) and not self._several:
@@ -634,23 +686,63 @@ class Assistant(Thread, Company, Deeds, Projects):
             c = replace(c, day=same.day, time=same.time, day_guessed=same.day_guessed)
         c = self._on_that_day(c, now)
         title = self.memory.correct(c.title)
-        section, because = (c.section, "") if c.section or c.project else self.memory.place(title)
+        section, because = (c.section, "") if c.section or c.project else self._where_it_belongs(title)
         at, usual = self._time_for(title, c.day, c.time, now)
         task = self.store.add_task(title, section_id=section and section.id, project_id=c.project and c.project.id, day=c.day,
                                    time=at, repeat=c.repeat, remind_hour=not _WAKING.match(title), now=now, placed=bool(c.section), heard=c.title)
-        self._guess = "time" if usual else "place" if section and not c.section else ""
+        self._guess = "time" if usual else "place" if because else ""
+        self._just_made(task, now)
         place = self._place_of(task)
+        where = group_name(place) + (f" ({group_name(c.section)})" if c.project and c.section else "")
         if self._several:
             return Reply("", tasks=[task], added=True)
+        about = orders.likely_project(task.title, self.store.projects()) if not (c.project or c.section or c.means == "own") else None
+        if about:
+            said = t("Added {title} to {place}, {when}.", title=task.title, place=where, when=self._when(task, now)) if task.day else t("Added {title} to {place}.", title=task.title, place=where)
+            return self._ask(_sentences(said, t("Is it for the {name} project?", name=about.name)), "its_project", task.id, about, yes_no=True, tasks=[task])
         if task.day is None:
-            return self._ask(t("Added {title} to {place}. When is it due?", title=task.title, place=group_name(place)),
+            return self._ask(t("Added {title} to {place}. When is it due?", title=task.title, place=where),
                              "when", task.id, tasks=[task])
         return self._offer_to_repeat(Reply(self._full(
-            t("Added {title} to {place}, {when}.", title=task.title, place=group_name(place), when=self._when(task, now)),
+            t("Added {title} to {place}, {when}.", title=task.title, place=where, when=self._when(task, now)),
             because and t("I chose {place} because of {title}.", place=group_name(place), title=because), usual,
             self._promise(task, now),
             c.strange_repeat and t("I can repeat things by the day, week, month or year, so this is just the one time.")),
             tasks=[task]), task, now)
+
+    def _where_it_belongs(self, title):
+        """(section, the title of the task that decided it): where they put such things before, or else what the words are about."""
+        section, because = self.memory.place(title)
+        about, alike = orders.topic(title), self.memory.only_by_its_verb(title)
+        if self.memory.on and (alike and about and about != orders.topic(alike) or not section and not self.memory.goes_first(title)):
+            if likely := orders.likely_section(title, self.store.sections()):
+                return likely, ""
+        return section, because
+
+    def _answer_its_project(self, command, text, now, task_id, project):
+        task = self.store.task(task_id)
+        if command.kind == "yes":
+            task = self.store.update_task(task_id, project_id=project.id, now=now)
+            moved = t("{title} is in {place} now.", title=task.title, place=project.name)
+            return Reply(moved, tasks=[task]) if task.day else self._ask(_sentences(moved, t("When is it due?")), "when", task_id, tasks=[task])
+        if command.kind == "no":
+            return Reply(t("Okay."), tasks=[task]) if task.day else self._ask(_sentences(t("Okay."), t("When is it due?")), "when", task_id, tasks=[task])
+        return self._answer_when(command, text, now, task_id)
+
+    def _is_new(self, task, now):
+        """Was it added in this talk?"""
+        return task.id in self._made[0] and self._still(self._made[1], now)
+
+    def _answer_that_one(self, command, text, now, c, task):
+        if command.kind == "yes":
+            return getattr(self, "_do_" + c.kind)(replace(c, title=task.title), now)
+        if command.kind == "no":
+            return Reply(t("Which task? Say its name too."))
+
+    def _do_newest(self, c, now):
+        """"What did I add last?\""""
+        tasks = self.latest()
+        return Reply(t("The last one you added is {item}.", item=self._item(tasks[0], now, with_day=True)), tasks=tasks) if tasks else Reply(t("Nothing on your list."))
 
     def _do_done(self, c, now):
         if c.everything:
@@ -659,6 +751,8 @@ class Assistant(Thread, Company, Deeds, Projects):
         if not task:
             ticked = not self.is_waiting and self._already_done(c.title)
             return Reply(t("{title} is already done.", title=ticked.title)) if ticked else sorry
+        if orders.how_many(c.title) and not self._is_new(task, now):  # which one that is, they may not know
+            return self._ask(t("Do you mean {title}?", title=task.title), "that_one", c, task, yes_no=True, tasks=[task])
         self.store.set_done(task.id, True, now=now)
         left = len(self.store.tasks(day=now.date()))
         after = tn(left, "1 left today.", "{n} left today.") if left else t("Nothing else due today.")
@@ -669,12 +763,17 @@ class Assistant(Thread, Company, Deeds, Projects):
     def _do_delete(self, c, now):
         if c.everything:
             return self._delete_all(c, now)
+        if not c.title and (c.project or c.section):  # "delete the task from the website project"
+            return self._one_of_those(c)
         task, sorry = self._find(c.title)
         if not task:
             return sorry
         if self._several:
             self.store.delete_task(task.id)
             return Reply(t("Deleted {title}.", title=task.title))
+        if orders.how_many(c.title) and self._is_new(task, now):  # it is only just there, so there is no need to ask
+            self.store.delete_task(task.id)
+            return Reply(t("Deleted {title}. Say “undo” to get it back.", title=task.title))
         return self._ask(t("Delete {title}?", title=task.title), "delete", task, yes_no=True, tasks=[task])
 
     def _do_move(self, c, now):
@@ -710,6 +809,8 @@ class Assistant(Thread, Company, Deeds, Projects):
             return self._take_out(task, c.project, now)
         if c.missing[:1] == ("project",):
             return self._which_project(c, now)
+        if c.missing[:1] == ("where",):
+            return self._take_back("place", now)
         if c.missing:
             what, name = c.missing
             return self._ask(t(f"There's no {{name}} {what} yet. Should I make it?", name=name), "missing", c, yes_no=True)
@@ -751,6 +852,7 @@ class Assistant(Thread, Company, Deeds, Projects):
             made = getattr(self.store, "add_" + what)(name)
         except ValueError as problem:
             return Reply(str(problem))
+        self._opened = orders.Place(what, made, ""), self._turn
         if what == "project":
             self._about = made.id, self.clock()
         return Reply(t(done, name=made.name))
@@ -1013,11 +1115,15 @@ class Assistant(Thread, Company, Deeds, Projects):
         """The open task that is meant, and what to say if there is none or more than one."""
         if self._chosen:
             return self._chosen, None
+        if orders.how_many(wanted) or wanted.casefold() in _FIRST:
+            tasks = self.latest() if orders.how_many(wanted) else self.store.tasks()
+            return (tasks[0], None) if tasks else (None, Reply(t("Nothing on your list.")))
         if wanted.casefold() in _IT:
             if self._task_we_mean():
                 return self._task_we_mean(), None
             if lately := self._spoken_of():
                 return (lately[0], None) if len(lately) == 1 else (None, self._ask_which(lately))
+            return None, Reply(t("Which task? Say its name too."))
         if not key(wanted) or key(wanted) in _NO_NAME:
             return None, Reply(t("Which task? Say its name too."))
         found = best(self.memory.meaning(wanted) or wanted, self.store.tasks())

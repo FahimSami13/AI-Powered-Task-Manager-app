@@ -21,11 +21,11 @@ public class Try { public static void main(String[] files) throws Exception { fo
 @pytest.mark.skipif(not shutil.which("javac"), reason="no Java here")
 def test_the_same_rules(tmp_path):
     dice, files, expected = np.random.default_rng(5), [], []
-    for n in range(12):
+    for n in range(16):
         parts = [np.zeros(16000 * n // 12)]
         for _ in range(1 + n % 3):
-            parts += [np.sin(np.arange(16000) * .1) * dice.choice([.006, .02, .2]), np.zeros(int(16000 * dice.uniform(.3, 1.8)))]
-        sound = np.concatenate([*parts, np.zeros(16000 * 10)])
+            parts += [np.sin(np.arange(int(16000 * dice.choice([.15, 1]))) * .1) * dice.choice([.006, .02, .2]), np.zeros(int(16000 * dice.uniform(.3, 4)))]
+        sound = np.concatenate([*parts, np.zeros(16000 * 17)])
         sound = np.clip((sound + dice.normal(0, dice.choice([.0003, .003, .02]), len(sound))) * 32768, -32768, 32767).astype("<i2")
         files.append(str(tmp_path / f"{n}.pcm"))
         sound.tofile(files[-1])

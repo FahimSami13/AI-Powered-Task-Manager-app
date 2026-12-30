@@ -64,8 +64,8 @@ class Android:
     def is_online(self):
         return self._ears.online(self._context)
 
-    def Ears(self, language, names):
-        return self._ears(self._context, language, names)
+    def Ears(self, language, names, patience):
+        return self._ears(self._context, language, names, patience)
 
     def set_alarms(self):
         self._reminders.schedule(self._context)
@@ -264,7 +264,7 @@ class PhoneListener(Listener):
     def _live(self, on_level):
         """What was said, written down by the phone's own speech service while the person talks. None if it can't."""
         for again in (False, True):
-            ears = self._android.Ears(self.live, "\n".join(self.hints.names[:50]))
+            ears = self._android.Ears(self.live, "\n".join(self.hints.listen_for(self.live)), round(1000 * self.patience))
             ears.start()
             shown, stopped = None, False
             while not ears.finished:
@@ -297,7 +297,7 @@ class PhoneListener(Listener):
         self.on_part(t("Please say that once more.") if self._ask_again else "")
         self._ask_again = False
         self._file.parent.mkdir(parents=True, exist_ok=True)
-        recorder = self._android.Recorder(str(self._file))
+        recorder = self._android.Recorder(str(self._file), round(1000 * self.patience))
         recorder.start()
         while not recorder.finished:
             if self._stop.is_set():
@@ -577,7 +577,7 @@ class Phone:
         self.alarms.update(store, now)
         setup = {**widget_setup(self.listener.ready, colors, ears, names), "own": self.listener.has_files,
                  "get_ears": t("Get Bolt's ears ({n} MB)", n=megabytes(self.missing_voice_packs().values())),
-                 "wake": store.get("wake"), "wake_locked": store.get("wake_locked")}
+                 "patience": store.get("patience"), "wake": store.get("wake"), "wake_locked": store.get("wake_locked")}
         setup["aloud"] = {name: self.often.parts(setup[name], make=False) for name in ALOUD}
         self._save(setup)
         words = [setup[name] for name in ALOUD]

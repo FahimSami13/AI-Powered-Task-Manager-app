@@ -53,11 +53,13 @@ final class Talk {
         /** Go to the app. file: what was heard, for the app to answer, or null. */
         void open(String screen, String file);
         void over();
+        /** Shall the screen stay on? When it goes off, Android closes the panel and the microphone. */
+        void awake(boolean on);
     }
 
     static final int LISTENING = 1, THINKING = 2, ANSWERING = 3, RESTING = 4, CALLED = 5, LEAVING = 6;
     private static final int LOOK_EVERY = 50, STILL = 8000, HAND_OVER = 12_000, GIVE_UP = 90_000, VOICE_GIVE_UP = 20_000,
-            WAKE = 5000, STAY = 2500, CALL_GIVE_UP = 65_000; // milliseconds
+            TWICE = 1000, WAKE = 5000, STAY = 2500, CALL_GIVE_UP = 65_000; // milliseconds
 
     private final Context context;
     private final Face face;
@@ -172,13 +174,18 @@ final class Talk {
         listening = instead == null ? setup.optString("listening") : instead;
         if (phoneListens()) {
             words(instead == null ? setup.optString("one_moment") : instead);
-            ears = new Ears(context, language, setup.optString("names"));
+            ears = new Ears(context, language, setup.optString("names"), 1000 * patience(setup));
             ears.start();
             face.languages(setup.optJSONObject("languages"), language);
         } else {
             record();
         }
         change(LISTENING);
+    }
+
+    /** How many seconds it may be quiet after some words. It is chosen in the app's settings. */
+    static int patience(JSONObject setup) {
+        return setup.optInt("patience", EndOfSpeech.PAUSE);
     }
 
     private boolean phoneListens() {
@@ -221,7 +228,7 @@ final class Talk {
     private void record() {
         face.languages(null, null);
         words(listening);
-        recorder = new Recorder(new File(folder, turn + ".part").getPath());
+        recorder = new Recorder(new File(folder, turn + ".part").getPath(), 1000 * patience(setup));
         recorder.start();
     }
 
@@ -274,6 +281,7 @@ final class Talk {
     private void change(int to) {
         state = to;
         ear.hold(true);
+        face.awake(true);
         woken = 0;
         since = signed = SystemClock.uptimeMillis();
         sign = 0;
@@ -535,6 +543,7 @@ final class Talk {
             change(LEAVING);
         } else {
             ear.hold(false);
+            face.awake(false);
         }
         face.level(0);
     }
@@ -546,6 +555,9 @@ final class Talk {
 
     /** The microphone in the panel was tapped. */
     void tap() {
+        if (state == LISTENING && (SystemClock.uptimeMillis() - since < TWICE || ears != null && !ears.ready)) {
+            return; // a double tap, or somebody was not sure that the first one had worked
+        }
         if (state == LISTENING && ears != null) {
             ears.finish();
         } else if (state == LISTENING) {

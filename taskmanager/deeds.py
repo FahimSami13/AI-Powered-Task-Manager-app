@@ -7,6 +7,7 @@ import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 
+from . import orders
 from .backgrounds import NAMES
 from .lang import group_name, t, tn
 from .match import best
@@ -120,7 +121,17 @@ class Deeds:
     # ------------------------------------------------ many tasks at once
 
     def _those(self, c):
-        return self.store.tasks(day=c.from_day, project_id=c.project and c.project.id)
+        found = self.store.tasks(day=c.from_day, project_id=c.project and c.project.id, section_id=c.section and c.section.id)
+        return found if c.project or not c.section else [x for x in found if not x.project_id]
+
+    def _one_of_those(self, c):
+        """"Delete the task from the website project": the only one there, or they say which."""
+        tasks = self._those(c)
+        if not tasks:
+            return Reply(t("Nothing {scope}.", scope=t("in {place}", place=group_name(c.project or c.section))))
+        if len(tasks) > 1:
+            return self._ask_which(tasks)
+        return self._ask(t("Delete {title}?", title=tasks[0].title), "delete", tasks[0], yes_no=True, tasks=tasks)
 
     def _names(self, tasks):
         return self._join([x.title for x in tasks])
@@ -256,6 +267,8 @@ class Deeds:
         """Say what was heard, and offer the nearest useful thing. Never do something they did not ask for."""
         if c.means == "question":
             return replace(self._do_wonder(c, now), chat=False)  # the news and the weather: only the internet knows
+        if c.means == "thing" and orders.is_order(c.title):  # never a task called "delete the last added task"
+            return Reply(t("Which task? Say its name too."))
         if c.means == "thing":
             return self._ask(t("I heard “{words}”. Should I add it as a task?", words=c.title), "new", c.title, yes_no=True)
         return Reply(t("Sorry, I didn't catch that. Please say it once more."))

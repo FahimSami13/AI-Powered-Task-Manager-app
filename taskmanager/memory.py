@@ -19,6 +19,7 @@ from . import facts, lang
 from .bangla import plain
 from .lang import group_name, t
 from .repeat import Repeat
+from .sense import VERBS
 from .when import at_time
 
 Fact = namedtuple("Fact", "text forget")  # one thing it knows, and what to call to make it forget that
@@ -71,11 +72,24 @@ class Memory:
 
     def place(self, title):
         """(section, the title of the task that decided it), or (None, "") when it goes in the first one, like anything else."""
-        first = self.store.sections()[0].id
+        found, because = self._usual_place(title)
+        return (self._section(found), because) if found not in (None, self.store.sections()[0].id) else (None, "")
+
+    def goes_first(self, title):
+        """Did they put such things in the first section themselves?"""
+        return self._usual_place(title)[0] == self.store.sections()[0].id
+
+    def only_by_its_verb(self, title):
+        """The task that decided it, when they have no more than a verb in common: "call the bank" says little about "call mum"."""
+        because = self._usual_place(title)[1]
+        return because if because and _words(title) & _words(because) <= VERBS else ""
+
+    def _usual_place(self, title):
+        """(number of the section, the title of the task that decided it), or (None, "")."""
         past, wanted = self._placed(), _words(title)
         same = next((x for x in past if key(x.title) == key(title)), None)
         if same:
-            return (self._section(same.section_id) if same.section_id != first else None), ""
+            return same.section_id, ""
         score = Counter()
         for word in wanted:
             votes = Counter()
@@ -84,10 +98,9 @@ class Memory:
             for section_id, vote in votes.items():
                 score[section_id] += vote / (sum(votes.values()) + .5)  # one example is less sure than four
         best = max(score, key=score.get, default=None)
-        if best in (None, first) or score[best] < _SURE:
+        if best is None or score[best] < _SURE:
             return None, ""
-        because = next(x for x in past if x.section_id == best and _words(x.title) & wanted)
-        return self._section(best), because.title
+        return best, next(x for x in past if x.section_id == best and _words(x.title) & wanted).title
 
     def _section(self, section_id):
         return next(s for s in self.store.sections() if s.id == section_id)

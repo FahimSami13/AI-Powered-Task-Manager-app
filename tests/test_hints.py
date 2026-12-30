@@ -81,3 +81,27 @@ def test_the_guess_it_can_do_something_with_is_believed(hints, guesses, meant):
 def test_a_task_that_repeats_is_expected_only_once():
     """The phone's speech service takes only the first few names, so there must be room for the others."""
     assert Hints(["Dentist", "Gym", "Dentist", " "]).names == ["Dentist", "Gym"]
+
+
+def test_the_phone_is_told_to_expect_orders_and_places_before_tasks(hints):
+    words = hints.listen_for("en")
+    assert words[:3] == ["Bolt", "add a task", "delete the last added task"]
+    assert words.index("Office") < words.index("Call the bank") and len(words) <= 50
+    assert "কাজ যোগ করো" in hints.listen_for("bn") and "add a task" not in hints.listen_for("bn")
+
+
+def test_there_is_room_for_the_places_when_there_are_many_tasks(store):
+    for n in range(80):
+        store.add_task(f"Thing {n}", now=NOW)
+    store.add_project("Wedding")
+    words = Assistant(store, clock=lambda: NOW).hints().listen_for("en")
+    assert len(words) == 50 and "Wedding" in words and "Thing 79" in words
+
+
+@pytest.mark.parametrize("guesses", [["at a task talk to CO", "add a task talk to CO"], ["delete the last edit task", "delete the last added task"], ["dilute the last added task", "delete the last added task"]])
+def test_orders_that_were_misheard_still_make_sense(hints, guesses):
+    assert hints.makes_sense(guesses[0]) == 2 and hints.choose(guesses) == guesses[0]
+
+
+def test_the_guess_with_an_order_wins(hints):
+    assert hints.choose(["the elite the lost at a desk", "delete the last added task"]) == "delete the last added task"

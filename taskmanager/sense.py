@@ -16,7 +16,7 @@ from .match import SAME_WHEN_DONE, VERB_OF, best, like
 from .understand import _TASK_WORDS, Command, capital, understand
 from .when import pull_when
 
-Mine = namedtuple("Mine", "tasks sections projects ticked here", defaults=((), None))  # open tasks, sections, projects, what was ticked off lately, and "this project"
+Mine = namedtuple("Mine", "tasks sections projects ticked here there", defaults=((), None, None))  # open tasks, sections, projects, what was ticked off lately, "this project", and the place they opened just before
 
 # These come from an exact wording, so there is nothing to improve
 CERTAIN = {"yes", "no", "help", "silence", "teach", "call_me", "my_name", "learned", "forget_all", "short", "speak", "language",

@@ -7,7 +7,7 @@
 title = Task Manager
 package.name = taskmanager
 package.domain = app.mytasks
-version = 7.1
+version = 7.2
 
 source.dir = .
 # onnx, txt and vocab are the voice files that tools/get_voices.py puts in the folder "voice", so the app hears and speaks from the first tap

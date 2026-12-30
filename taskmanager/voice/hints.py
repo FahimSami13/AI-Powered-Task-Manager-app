@@ -19,6 +19,11 @@ monday tuesday wednesday thursday friday saturday sunday january february march 
 office personal calendar settings background dark light what tasks task overdue pending next undo call meeting appointment doctor medicine pay bill invoice buy
 minutes hour hours week month week yesterday schedule complete completed""".split()
 
+# Said more than anything else. The phone's own speech service hears them better when it expects them: no "at a task"
+ORDERS = {"en": ["add a task", "delete the last added task", "add a task in", "in the office section", "in the project", "new task", "delete the last task", "undo", "remind me to", "what are my tasks today"],
+          "bn": ["কাজ যোগ করো", "শেষ কাজটা মুছে দাও", "নতুন কাজ যোগ করো", "সেকশনে", "প্রজেক্টে", "একটা টাস্ক যোগ করো", "মনে করিয়ে দিও", "আজকে আমার কী কী কাজ আছে"]}
+_ROOM = 50    # a longer list makes it slow
+
 # The Bangla model writes these three letters as one sign, the app as two
 _ONE_SIGN = (("\u09a1\u09bc", "\u09dc"), ("\u09a2\u09bc", "\u09dd"), ("\u09af\u09bc", "\u09df"))
 _BANGLA = re.compile(r"[\u0980-\u09ff]")
@@ -27,11 +32,17 @@ _SURE = -1.0  # Bangla ears are surer than this of Bangla, and less sure when th
 
 
 class Hints:
-    """names: of their tasks, sections and projects. makes_sense(text): would the assistant know what to do?
+    """names: the assistant's own, then of their tasks. places: their sections and projects. makes_sense(text): would the assistant know what to do?
     2 for something it can do, 1 for a question about something else, 0 for no."""
 
-    def __init__(self, names=(), makes_sense=lambda text: True):
-        self.names, self.makes_sense = [n for n in dict.fromkeys(names) if n.strip()], makes_sense
+    def __init__(self, names=(), makes_sense=lambda text: True, places=()):
+        self.names, self.makes_sense = [n for n in dict.fromkeys([*names, *places]) if n.strip()], makes_sense
+        self._places = places
+
+    def listen_for(self, language):
+        """What the phone's own speech service should expect, the most important first: orders, places, then the tasks."""
+        first = [*self.names[:1], *ORDERS.get(language, ()), *self._places]
+        return list(dict.fromkeys(n for n in (*first, *self.names) if n.strip()))[:_ROOM]
 
     def expected(self):
         """The Bangla words to listen for, the way the model wants them."""

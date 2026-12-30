@@ -146,6 +146,15 @@ public class MicActivity extends Activity implements Talk.Face {
     }
 
     @Override
+    public void awake(boolean on) {
+        if (on) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    @Override
     public void level(float loud) {
         mic.setScaleX(1 + loud * .3f);
         mic.setScaleY(1 + loud * .3f);

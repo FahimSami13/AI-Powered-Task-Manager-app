@@ -5,7 +5,7 @@ Say "Hey Bolt", even when the app is closed, and it adds tasks, reads out your d
 
 ### [⬇ Download the app for Android](https://github.com/FahimSami13/AI-Powered-Task-Manager-app/raw/main/download/TaskManager.apk)
 
-Version 7.1, about 49 MB, free, no account needed. বাংলায়: উপরের লিংকে চাপ দিন, ফাইলটি নামলে সেটি খুলে Install চাপুন।
+Version 7.2, about 49 MB, free, no account needed. বাংলায়: উপরের লিংকে চাপ দিন, ফাইলটি নামলে সেটি খুলে Install চাপুন।
 
 | Your day | Talk to Bolt | Every morning |
 | :---: | :---: | :---: |
@@ -20,6 +20,7 @@ Version 7.1, about 49 MB, free, no account needed. বাংলায়: উপ
 - **Reminders that speak**, one hour before and when it is due, also when the app is closed.
 - **Every morning** Bolt reads out all tasks of the day. You can change the time or switch it off.
 - **An assistant that understands your own way of saying it**, in English, Bangla or a mix, and learns from you.
+  It takes only the name of the task, puts it in the section or project you say, and thinks of the right place when you say none.
 - **Works without internet**, once its ears, voice and brain are fetched (one tap). Or connect Claude, ChatGPT, Gemini or another AI with your own key.
 - **A microphone for the home screen**, to add a task without opening the app.
 - **Many backgrounds**, light and dark.
@@ -71,6 +72,9 @@ Say it your own way, in English or Bangla, whichever language the app is set to.
 - Add call mum tomorrow at 5 PM / কাল বিকেল ৫টায় মাকে ফোন করা যোগ করো
 - Remind me to take medicine every day at 9 PM
 - Mark call mum as done / Move call mum to Friday at 6 PM / Delete call mum
+- Add a task talk to CO in office / Add a task in the House move project book the van / অফিস সেকশনে একটা কাজ যোগ করো রিপোর্ট জমা দেওয়া
+- Delete the last added task / Move the last task to tomorrow / Undo / শেষ কাজটা মুছে দাও
+- When something came out wrong: No, I said talk to CEO / Wrong section, personal / না আমি বলেছি ব্যক্তিগত সেকশনে
 - Create a section called Gym / Create a project called House move
 - What are my projects? / What is left in House move? / What are my normal tasks?
 - Open the House move project / Assign buy boxes to House move tomorrow / Move call mum to House move
@@ -135,6 +139,9 @@ The key is tried out as soon as you save it. If the service refuses it, the app 
 - **By itself**, when there is no internet, or when you switch the speech service off in Settings. Your voice then stays on the phone,
   and it understands both languages, but it catches less.
 - **With the online AI**, when you use ChatGPT or Gemini with your own key. Claude takes no sound, so there the first way is used.
+
+Take your time. Bolt waits about 15 seconds for your first word, and a pause of 3 seconds in the middle of a sentence is fine. In Settings,
+"When you pause, I wait" makes that 6 or 10 seconds. When you have finished, tap the microphone and Bolt answers at once.
 
 ## How reminders work
 

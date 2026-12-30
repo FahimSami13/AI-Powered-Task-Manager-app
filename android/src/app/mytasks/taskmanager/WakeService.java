@@ -63,7 +63,7 @@ public class WakeService extends Service implements Talk.Face {
     private static final int RATE = Recorder.RATE, BLOCK = RATE / 20;
     private static final float SURE = 0.5f;
     private static final double WORDS = 0.25; // seconds
-    private static final int BEFORE = 30, FOLLOWS_WITHIN = 30; // blocks of 0.05 s: kept from before, and to wait for words
+    private static final int BEFORE = 30, FOLLOWS_WITHIN = 50; // blocks of 0.05 s: kept from before, and to wait for words
     private static final int PANEL_WITHIN = 3000, BUSY_AFTER = 10_000; // milliseconds
     private static final int HOTWORD = 1999; // the "Hey Google" of the phone, which never needs the microphone for itself
 
@@ -390,7 +390,7 @@ public class WakeService extends Service implements Talk.Face {
             for (int i = 0; i < BEFORE; i++) { // the name too: words are understood better with their beginning
                 write(out, before[(oldest + i) % BEFORE], counts[(oldest + i) % BEFORE]);
             }
-            EndOfSpeech end = new EndOfSpeech(RATE, WORDS); // not only the last sound of the name
+            EndOfSpeech end = new EndOfSpeech(RATE, WORDS, Talk.patience(setup)); // not only the last sound of the name
             for (int i = 0; i < BEFORE; i++) { // how quiet it is in this room
                 end.getUsedTo(before[i], counts[i]);
             }
@@ -460,6 +460,7 @@ public class WakeService extends Service implements Talk.Face {
 
     @Override public void said(CharSequence text) { }
     @Override public void level(float loud) { }
+    @Override public void awake(boolean on) { }
     @Override public void choices(List<String> all) { }
     @Override public void languages(JSONObject names, String now) { }
     @Override public void offerApp() { }

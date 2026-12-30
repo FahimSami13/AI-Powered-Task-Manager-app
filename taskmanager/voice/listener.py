@@ -25,10 +25,12 @@ RATE = 16000
 class EndOfSpeech:
     """Decides when the person has finished, by comparing loudness with the room's own noise.
 
-    The same rules are in EndOfSpeech.java for the phone. People stop for about a second to think, so it waits longer.
+    The same rules are in EndOfSpeech.java for the phone. People think before they begin, and in the middle of a sentence.
     """
 
-    def __init__(self, rate, pause=2.0, give_up=8.0, longest=60.0):
+    LITTLE, AFTER_LITTLE = .25, 5.0  # so little sound may only have been the click of the tap, and nobody has begun yet
+
+    def __init__(self, rate, pause=3.0, give_up=15.0, longest=60.0):
         self.rate, self.pause, self.give_up, self.longest = rate, pause, give_up, longest
         self.heard = False
         self.level = 0.0  # 0 to 1, for drawing the moving bars
@@ -54,7 +56,9 @@ class EndOfSpeech:
                 self._loud = 0.0
         if self._time >= self.longest:
             return True
-        return self._silent >= self.pause if self.heard else self._time >= self.give_up
+        if not self.heard:
+            return self._time >= self.give_up
+        return self._silent >= (max(self.pause, self.AFTER_LITTLE) if self._loud < self.LITTLE - 1e-9 else self.pause)
 
 
 # ---------------------------------------------------------------- hearing
@@ -107,6 +111,7 @@ class Listener:
         self.online = None  # online(samples, rate) -> words. The online AI, when it can listen
         self.helped = lambda: False  # can someone else hear for it: the online AI, or the phone's speech service?
         self.live = None  # "en" or "bn": have the phone's own speech service listen for it (see PhoneListener)
+        self.patience = 3  # so many seconds it may be quiet after some words, before the person has finished
         self.on_part = lambda words: None  # called with "" when it really listens, and then with the words so far
         self.on_language = lambda language: None  # the other language was spoken
         self._models, self._loading = None, threading.Lock()
@@ -214,7 +219,7 @@ class Listener:
     def _record(self, on_level):
         """The sound until the person stops talking. None if nobody spoke. The phone has its own way (phone.py)."""
         import sounddevice
-        end, pieces = EndOfSpeech(RATE), []
+        end, pieces = EndOfSpeech(RATE, self.patience), []
         with sounddevice.InputStream(samplerate=RATE, channels=1, dtype="float32") as mic:
             self.on_part("")
             while not self._stop.is_set():

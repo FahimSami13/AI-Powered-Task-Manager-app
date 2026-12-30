@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from .agenda import is_overdue
 from .lang import group_name, t, tn
+from .orders import Place
 from .project_sense import named
 from .understand import Command
 
@@ -126,7 +127,7 @@ class Projects:
 
     def _open_project(self, project, now):
         tasks = self.store.tasks(project_id=project.id)
-        self._about = project.id, now
+        self._about, self._opened = (project.id, now), (Place("project", project, ""), self._turn)
         far = self._how_far(project)
         return Reply(_and(t("Here is {name}.", name=project.name), far[:1].upper() + far[1:] + t("."), tasks and self._still_to_do(tasks, now)),
                      tasks=tasks, open=f"projects/{project.id}")

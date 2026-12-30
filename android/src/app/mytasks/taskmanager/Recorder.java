@@ -21,9 +21,12 @@ public class Recorder implements Runnable {
     public volatile String problem;
     private volatile boolean stop;
     private final String file;
+    private final int patience;
 
-    public Recorder(String file) {
+    /** patience: how many milliseconds it may be quiet after some words. */
+    public Recorder(String file, int patience) {
         this.file = file;
+        this.patience = patience;
     }
 
     public void start() {
@@ -47,7 +50,7 @@ public class Recorder implements Runnable {
                 throw new IllegalStateException("The microphone is busy or switched off.");
             }
             mic.startRecording();
-            EndOfSpeech end = new EndOfSpeech(RATE);
+            EndOfSpeech end = new EndOfSpeech(RATE, 0.1, patience / 1000.0);
             short[] block = new short[RATE / 20];
             while (!stop) {
                 int count = mic.read(block, 0, block.length);

@@ -21,6 +21,7 @@ from .look import color_of, colors, look, rgb
 from .wake import settings_card
 
 MORNINGS = [time(h, 0) for h in (6, 7, 8, 9, 10)]
+PATIENCE = 3, 6, 10
 
 def name_of(service_id):
     return SERVICES[service_id].name or t("Another")
@@ -281,10 +282,10 @@ class SettingsScreen:
     def _listening(self):
         app, store = self.app, self.app.store
         if not (app.phone and app.phone.can_hear):
-            return Card(Files(app, "voices"), title=t("Listening with no internet"), icon="microphone")
+            return Card(Files(app, "voices"), self._patience(), title=t("Listening with no internet"), icon="microphone")
         if app.conversation.ears == "online":
             return Card(Text(t("{name} listens to you too, in any language. Your voice goes there when you talk. With no internet, I listen on my own.",
-                               name=app.conversation.smart.name), 15, color=look.soft), Files(app, "voices"), title=t("Listening"), icon="microphone")
+                               name=app.conversation.smart.name), 15, color=look.soft), self._patience(), Files(app, "voices"), title=t("Listening"), icon="microphone")
         name, on = t("Use the phone's own speech service"), store.get("phone_ears")
         card = Card(Row(Column(Text(name, 17, "SemiBold"),
                                Text(t("It understands free speech much better. Your voice goes to its maker, usually Google. Switch it off to keep "
@@ -294,8 +295,16 @@ class SettingsScreen:
             card.add_widget(Column(Text(t("I listen for"), 17, "SemiBold"), Wrap(
                 *[Pill(label, lambda key=key: self._set("ear_language", key), key == app.ear_language, label=label)
                   for key, label in lang.LANGUAGES.items()]), gap=7))
+        card.add_widget(self._patience())
         card.add_widget(Files(app, "voices"))
         return card
+
+    def _patience(self):
+        """How long it waits when somebody stops to think."""
+        now = self.app.store.get("patience")
+        return Column(Text(t("When you pause, I wait"), 17, "SemiBold"),
+                      Text(t("Tap the microphone when you have finished, and I answer at once."), 15, color=look.soft),
+                      Wrap(*[Pill(t("{n} seconds", n=lang.digits(n)), lambda n=n: self._set("patience", n), n == now) for n in PATIENCE]), gap=7)
 
     def _home_screen(self):
         def add():

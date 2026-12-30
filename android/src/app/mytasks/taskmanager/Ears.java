@@ -31,8 +31,10 @@ import java.util.regex.Pattern;
 /**
  * The phone's own speech service (usually Google's, the one behind the microphone of the keyboard), listening live.
  *
- * <p>Such a service stops at the first short pause, whatever it is asked, and people pause in the middle of a sentence.
- * So this listens again at once and puts the parts together, until nobody goes on.
+ * <p>Such a service likes to stop by itself: at the first short pause, and after some seconds when nobody has begun yet.
+ * But people think before they talk, and in the middle of a sentence. So here this decides when somebody has finished, and
+ * not the service. Since Android 13 it is asked for one long session that goes on after a pause. Where it stops all the
+ * same, it is started again at once, and the parts are put together.
  *
  * <p>Phones differ: some have several services, and some of those only know a few languages or never answer. So each is
  * given a short chance before anybody has spoken. Whoever started this looks at the fields now and then, like with Recorder.
@@ -41,7 +43,14 @@ public class Ears implements RecognitionListener {
     private static final String GOOGLE = "com.google.android.googlequicksearchbox"; // it knows the most languages
     private static final int WAKE_WITHIN = 6000, START_WITHIN = 3000, ANSWER_WITHIN = 8000, AT_ONCE = 700, PAUSE = 1800,
             READS_WITHIN = 1500; // milliseconds
-    private static final int GOES_ON = 1300, UNFINISHED = 3500, BACK_WITHIN = 2000, NOISE = 2000, LONGEST = 90_000;
+    /** How long it may be quiet after some words, before somebody has finished. */
+    static final int PATIENCE = 3000;
+    private static final int UNFINISHED = 2000, SHORTLY = 1200, // so much more in the middle of a sentence, and only so much after a "yes"
+            BEGIN_WITHIN = 15_000, AGAIN_WITHIN = 8000, // for the first word, and for the next one after something that nobody understood
+            LISTENS = 1500, GONE = 2000, // silence counts only when the service has listened to it, but it may also not come back
+            VOICE = 1500, STILL_LOUD = 3000, // the words come so late after the voice. But noise is no reason to wait for ever
+            LAST_WITHIN = 1500, LONGEST = 120_000, LOOK_EVERY = 100;
+    private static final int EVERYTHING = 0, NO_NAMES = 1, SIMPLE = 2; // what the service is asked for
     private static final Pattern SHORT = Pattern.compile("(yes|yeah|yep|no|nope|ok|okay|sure|stop|cancel|never mind|done|thanks|thank you|bye|goodbye"
             + "|হ্যাঁ|হ্যা|জি|হুম|না|ঠিক আছে|আচ্ছা|ধন্যবাদ|বাদ দাও|থামো)[.!।]?", Pattern.CASE_INSENSITIVE); // there is nothing to wait for
     private static final Pattern HALF = Pattern.compile("(.*\\s)?(a|an|the|to|at|on|in|by|for|from|of|with|and|or|but|that|my|your|his|her|our|their|this|is|are"
@@ -50,7 +59,7 @@ public class Ears implements RecognitionListener {
     private static final int PIPE = 65536; // so many bytes fit into a pipe that nobody reads
     private static final long WEEK = 7L * 24 * 60 * 60 * 1000;
     private static int first; // the way that worked last time
-    private static boolean plain; // the extras of newer phones were refused
+    private static int accepted = EVERYTHING; // what the service took last time. Some refuse the extras of newer phones
 
     public volatile float level;
     public volatile boolean ready, began; // it listens now, and: someone has said something
@@ -60,17 +69,24 @@ public class Ears implements RecognitionListener {
     public volatile String spoken = "";  // "en" or "bn", if the phone can tell
     private final Context context;
     private final String language, names;
+    private final int patience;
     private final File recording; // what to hear, or null: the microphone
     private ParcelFileDescriptor source;
     volatile int given; // bytes of the recording that went into the pipe
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable late = this::tooLate;
+    private final Runnable late = this::tooLate, look = this::look, goOn = this::goOn;
     private final Quiet ear;
     private final List<List<String>> parts = new ArrayList<>(); // what was said before each pause: the guesses, the best first
     private String now = ""; // the words since the last pause, so far
-    private boolean more; // it listens on after a pause, and no new word has come yet
-    private boolean enough, asked; // enough: a tap said that this was all. asked: a busy service was asked again
-    private long begin;
+    private boolean hears; // the microphone is on now
+    private boolean enough; // a tap said that this was all
+    boolean stopping; // only the last words are still to come
+    private long open, since; // when it began to listen: the first time, and this time
+    private long last, voice, missed; // when there was a new word, a voice, and something that nobody understood
+    private boolean lasted, second; // it has listened well before. second: this is not the first time
+    private int quick; // so often it stopped at once, without a word
+    private int asks = accepted, busy; // busy: so often it had no time
+    private float quietest; // the level of the room itself
     private List<ComponentName> services;
     private SpeechRecognizer service;
     private long started;
@@ -109,19 +125,29 @@ public class Ears implements RecognitionListener {
 
     static void forget() {
         first = 0;
-        plain = false;
+        accepted = EVERYTHING;
     }
 
     /** language: "en" or "bn". names: words to expect, one on each line. */
     public Ears(Context context, String language, String names) {
-        this(context, language, names, null);
+        this(context, language, names, PATIENCE);
+    }
+
+    /** patience: how many milliseconds it may be quiet after some words. */
+    public Ears(Context context, String language, String names, int patience) {
+        this(context, language, names, patience, null);
     }
 
     /** recording: hear this file instead of the microphone. 16 bit, 16000 a second. */
     Ears(Context context, String language, String names, File recording) {
+        this(context, language, names, PATIENCE, recording);
+    }
+
+    private Ears(Context context, String language, String names, int patience, File recording) {
         this.context = context;
         this.language = language;
         this.names = names;
+        this.patience = patience;
         this.recording = recording;
         ear = new Quiet(context.getApplicationContext()); // the window may be gone before this ends
     }
@@ -156,7 +182,6 @@ public class Ears implements RecognitionListener {
                 return;
             }
             ear.hold(true);
-            begin = SystemClock.uptimeMillis();
             services = services(context);
             way = first < services.size() ? first : 0;
             listen();
@@ -167,11 +192,8 @@ public class Ears implements RecognitionListener {
     public void finish() {
         main.post(() -> {
             enough = true;
-            if (more) {
-                putTogether();
-            } else if (service != null) {
-                wait(ANSWER_WITHIN);
-                service.stopListening();
+            if (!finished && !stopping) {
+                stop();
             }
         });
     }
@@ -180,6 +202,7 @@ public class Ears implements RecognitionListener {
     public void cancel() {
         main.post(() -> {
             parts.clear();
+            now = "";
             words = "";
             end(false);
         });
@@ -194,58 +217,135 @@ public class Ears implements RecognitionListener {
             return;
         }
         started = SystemClock.uptimeMillis();
-        wait(more ? BACK_WITHIN : tried == 0 && recording == null ? WAKE_WITHIN : START_WITHIN); // the first is the best one, and may still have to wake up
+        wait(open > 0 || tried > 0 || recording != null ? START_WITHIN : WAKE_WITHIN); // the first is the best one, and may still have to wake up
         try {
             ComponentName which = services.get(way);
             service = which == null ? SpeechRecognizer.createSpeechRecognizer(context) : SpeechRecognizer.createSpeechRecognizer(context, which);
             service.setRecognitionListener(this);
             service.startListening(recording == null ? request() : give(request()));
         } catch (IOException | RuntimeException e) {
-            if (more) {
-                putTogether();
+            if (open > 0) {
+                again();
             } else {
                 next();
             }
         }
     }
 
-    /** The service has stopped, at a pause or because the line broke. Keep what it heard, and see if somebody goes on. */
-    private void pause(List<String> found) {
+    // ------------------------------------------------ when somebody has finished
+
+    /** Runs all the time while it listens to the microphone. */
+    private void look() {
+        if (finished || stopping) {
+            return;
+        }
+        if (isOver(SystemClock.uptimeMillis())) {
+            stop();
+        } else {
+            main.postDelayed(look, LOOK_EVERY);
+        }
+    }
+
+    private boolean isOver(long time) {
+        if (time - open > LONGEST) {
+            return true;
+        }
+        if (words.isEmpty()) {
+            return (time - open > BEGIN_WITHIN || missed > 0 && time - missed > AGAIN_WITHIN) && time - voice > VOICE;
+        }
+        long quiet = time - last;
+        int enoughQuiet = SHORT.matcher(words).matches() ? Math.min(patience, SHORTLY) : HALF.matcher(words).matches() ? patience + UNFINISHED : patience;
+        if (quiet < enoughQuiet || (hears ? second && time - since < LISTENS : quiet < enoughQuiet + GONE)) {
+            return false;
+        }
+        return time - voice > VOICE || quiet > enoughQuiet + STILL_LOUD;
+    }
+
+    /** Nobody goes on. The service may still know the last words. */
+    private void stop() {
+        stopping = true;
+        main.removeCallbacks(goOn);
+        boolean nothing = words.isEmpty() && voice < since; // no sound since it was started
+        if (service == null || !hears || !enough && (nothing || now.isEmpty() && !words.isEmpty())) {
+            done(false);
+            return;
+        }
+        wait(words.isEmpty() ? ANSWER_WITHIN : LAST_WITHIN);
+        try {
+            service.stopListening();
+        } catch (RuntimeException e) {
+            done(false);
+        }
+    }
+
+    /** asFailure: when there are no words, that is the fault of the service. */
+    private void done(boolean asFailure) {
+        keep(new ArrayList<>());
+        if (words.isEmpty()) {
+            end(asFailure);
+        } else {
+            putTogether();
+        }
+    }
+
+    /** What the service is sure of now, up to a pause. */
+    private void keep(List<String> found) {
         if (found.isEmpty() && !now.isEmpty()) {
             found.add(now);
         }
         now = "";
         if (!found.isEmpty()) {
+            int before = words.split(" ").length;
+            boolean none = words.isEmpty();
+            if (repeats(found.get(0))) {
+                parts.clear();
+            }
             parts.add(found);
             words = said();
+            if (none || words.split(" ").length > before) {
+                last = SystemClock.uptimeMillis();
+            }
         }
-        boolean other = spoken.matches("en|bn") && !spoken.equals(language); // then it is asked in that language
-        if (found.isEmpty() || enough || other || SHORT.matcher(words).matches() || SystemClock.uptimeMillis() - begin > LONGEST) {
-            putTogether();
+    }
+
+    /** The service has stopped by itself, and somebody may go on, or has not even begun. */
+    private void again() {
+        hears = false;
+        if (finished || stopping) {
             return;
         }
-        more = true;
-        asked = false;
-        wait(BACK_WITHIN);
-        main.postDelayed(this::goOn, 50); // it has to clear up first
+        quick = last < started && SystemClock.uptimeMillis() - started < AT_ONCE ? quick + 1 : 0;
+        if (quick >= 2) {
+            asks = SIMPLE; // perhaps it says that it knows long sessions, and does not
+        }
+        second = true;
+        main.removeCallbacks(late);
+        main.removeCallbacks(goOn);
+        main.postDelayed(goOn, quick == 0 ? 50 : 250); // it has to clear up first
     }
 
     private void goOn() {
-        if (service == null || finished) {
+        if (finished || stopping) {
             return;
         }
-        try {
-            wait(BACK_WITHIN);
-            service.startListening(request());
-        } catch (RuntimeException e) {
-            putTogether();
+        if (quick == 0 && service != null) {
+            try {
+                started = SystemClock.uptimeMillis();
+                wait(START_WITHIN);
+                service.startListening(request());
+                return;
+            } catch (RuntimeException e) { // then a new one
+                e.printStackTrace();
+            }
         }
+        close();
+        listen();
     }
 
     /** The words so far, with the parts from before. */
     private String said() {
         List<String> all = new ArrayList<>();
-        for (List<String> part : parts) {
+        for (List<String> part : repeats(now) ? new ArrayList<List<String>>() : parts) {
             all.add(part.get(0));
         }
         if (!now.isEmpty()) {
@@ -254,7 +354,17 @@ public class Ears implements RecognitionListener {
         return TextUtils.join(" ", all);
     }
 
-    /** Nobody goes on. The best guess of every part comes first, then each other guess with the best ones around it. */
+    /** After a pause some begin the whole sentence again. One word can be meant twice. */
+    private boolean repeats(String text) {
+        List<String> before = new ArrayList<>();
+        for (List<String> part : parts) {
+            before.add(part.get(0));
+        }
+        String all = TextUtils.join(" ", before).toLowerCase(Locale.ROOT);
+        return all.contains(" ") && (text.toLowerCase(Locale.ROOT) + " ").startsWith(all + " ");
+    }
+
+    /** The best guess of every part comes first, then each other guess with the best ones around it. */
     private void putTogether() {
         List<String> all = new ArrayList<>();
         all.add(said());
@@ -313,13 +423,21 @@ public class Ears implements RecognitionListener {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag(language))
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.getPackageName())
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE)
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE);
+                .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.getPackageName());
+        // The service counts the silence before the first word too. So it gets no short time here, or it stops before somebody has begun
+        int silence = recording == null ? BEGIN_WITHIN : PAUSE;
+        ask.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, silence)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, silence);
+        if (recording == null) {
+            ask.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, LONGEST);
+            if (Build.VERSION.SDK_INT >= 33 && asks < SIMPLE) { // one session that goes on after a pause, until that length
+                ask.putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS);
+            }
+        }
         if (!online(context)) { // some phones have files of their own for that
             ask.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
         }
-        if (plain) {
+        if (asks > EVERYTHING) {
             return ask;
         }
         if (Build.VERSION.SDK_INT >= 33 && !names.isEmpty()) {
@@ -357,24 +475,37 @@ public class Ears implements RecognitionListener {
             } else {
                 end(true);
             }
-        } else if (more || !words.isEmpty()) {
-            putTogether();
-        } else if (ready || began) {
-            end(true);
+        } else if (recording != null) {
+            if (!words.isEmpty()) {
+                putTogether();
+            } else if (ready || began) {
+                end(true);
+            } else {
+                next();
+            }
+        } else if (stopping) {
+            if (words.isEmpty()) {
+                accepted = SIMPLE; // somebody has talked, and it kept that for itself
+            }
+            done(true);
+        } else if (open > 0) {
+            keep(new ArrayList<>());
+            again();
         } else {
             next();
         }
     }
 
     /** Not every service knows the extras, and some refuse the whole question because of them. */
-    private boolean plainly(int error) {
-        if (plain || Build.VERSION.SDK_INT < 33 || error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
-                || error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) {
+    private boolean askLess(int error) {
+        boolean later = error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && busy++ < 3; // it may be done with something in a moment
+        if (!later && (asks == SIMPLE || Build.VERSION.SDK_INT < 33 || error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+                || error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT)) {
             return false;
         }
-        plain = true;
+        asks += later ? 0 : 1;
         close();
-        main.postDelayed(this::listen, 100);
+        main.postDelayed(this::listen, later ? 300 : 100);
         return true;
     }
 
@@ -386,6 +517,7 @@ public class Ears implements RecognitionListener {
         }
         close();
         tried++;
+        asks = accepted; // that was not the reason
         way = (way + 1) % services.size();
         main.postDelayed(this::listen, 100);
     }
@@ -399,6 +531,8 @@ public class Ears implements RecognitionListener {
             guesses = words;
         }
         ear.hold(false);
+        main.removeCallbacks(look);
+        main.removeCallbacks(goOn);
         failed = asFailure;
         finished = true;
     }
@@ -443,49 +577,101 @@ public class Ears implements RecognitionListener {
     public void onReadyForSpeech(Bundle params) {
         ready = true;
         first = way;
-        if (more) {
-            wait(HALF.matcher(words).matches() ? UNFINISHED : GOES_ON);
-        } else if (recording == null) {
-            main.removeCallbacks(late);
-        } else {
+        if (recording != null) {
             closeSource();
             wait(READS_WITHIN);
+            return;
+        }
+        hears();
+        since = SystemClock.uptimeMillis();
+        if (open == 0) {
+            open = since;
+            accepted = asks;
+            main.post(look);
+        }
+    }
+
+    /** There is a sign of life, so the microphone is on. */
+    private void hears() {
+        if (!stopping) {
+            hears = true;
+            main.removeCallbacks(late);
         }
     }
 
     @Override
     public void onBeginningOfSpeech() {
         began = true;
-        if (more) {
-            wait(NOISE); // or words
-        } else if (recording == null) {
-            main.removeCallbacks(late);
+        if (recording == null) {
+            voice = SystemClock.uptimeMillis();
+            hears();
         }
     }
 
     @Override
     public void onRmsChanged(float loudness) { // about -2 to 10
         level = Math.max(0, Math.min(1, (loudness + 2) / 12));
+        quietest = Math.min(level, quietest + .005f);
+        if (level > quietest + .25f) {
+            voice = SystemClock.uptimeMillis();
+        }
     }
 
     @Override
     public void onPartialResults(Bundle results) {
         List<String> all = found(results);
-        if (!all.isEmpty()) {
-            began = true;
-            if (more) {
-                more = false;
-                main.removeCallbacks(late);
-            }
+        if (all.isEmpty()) {
+            return;
+        }
+        began = true;
+        if (!all.get(0).equals(now)) {
             now = all.get(0);
             words = said();
+            last = SystemClock.uptimeMillis();
+        }
+        if (recording == null) {
+            missed = 0;
+            hears();
+        }
+    }
+
+    /** Android 13: a part of the long session, up to a pause. The microphone stays on. */
+    @Override
+    public void onSegmentResults(Bundle results) {
+        if (service == null || recording != null) {
+            return;
+        }
+        keep(found(results));
+        hears();
+        if (stopping) {
+            wait(AT_ONCE);
+        }
+    }
+
+    @Override
+    public void onEndOfSegmentedSession() {
+        if (service == null || recording != null) {
+            return;
+        }
+        keep(new ArrayList<>());
+        ended();
+    }
+
+    /** This session is over, without a fault. */
+    private void ended() {
+        lasted = true;
+        if (stopping) {
+            done(false);
+        } else {
+            again();
         }
     }
 
     @Override
     public void onEndOfSpeech() {
         level = 0;
-        if (!more && (recording == null || reads)) {
+        if (recording == null ? !stopping : reads) {
+            hears = false;
             wait(ANSWER_WITHIN);
         }
     }
@@ -500,8 +686,9 @@ public class Ears implements RecognitionListener {
         if (recording != null) {
             guesses = TextUtils.join("\n", found(results));
             end(false);
-        } else {
-            pause(found(results));
+        } else if (service != null) {
+            keep(found(results));
+            ended();
         }
     }
 
@@ -514,25 +701,19 @@ public class Ears implements RecognitionListener {
             end(true);
             return;
         }
-        if (more) { // nobody went on, or the service had not cleared up yet
-            boolean busy = error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT;
-            if (busy && !asked) {
-                asked = true;
-                close();
-                main.postDelayed(this::listen, 250);
-            } else {
-                putTogether();
-            }
-            return;
-        }
+        keep(new ArrayList<>());
         boolean silence = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
-        if (!words.isEmpty()) {
-            pause(new ArrayList<>());
-        } else if (silence && SystemClock.uptimeMillis() - started > AT_ONCE) {
-            end(false);
+        lasted |= silence && SystemClock.uptimeMillis() - started > AT_ONCE;
+        if (stopping) {
+            done(!silence && began);
+        } else if (!words.isEmpty() || silence && lasted) {
+            if (words.isEmpty() && began && error == SpeechRecognizer.ERROR_NO_MATCH) {
+                missed = SystemClock.uptimeMillis();
+            }
+            again();
         } else if (began) {
             end(true);
-        } else if (!plainly(error)) {
+        } else if (!askLess(error)) {
             next();
         }
     }

@@ -4,6 +4,7 @@ import os
 import threading
 from datetime import datetime
 from pathlib import Path
+from time import monotonic
 
 from kivy.animation import Animation
 from kivy.app import App
@@ -65,6 +66,7 @@ class TaskManagerApp(App):
         self.downloads = Downloads(self._missing, lambda: not self.phone or self.phone.is_online(), self._files_came, self._keep_asked)
         self.banners = []
         self._listen_next, self._by_itself = None, False  # listening again after an answer, without a tap
+        self._hears = 0  # since when the microphone is on, and 0 while it still wakes up
 
     # ------------------------------------------------ starting and stopping
 
@@ -292,7 +294,7 @@ class TaskManagerApp(App):
     def _tell_phone(self):
         if self.phone:
             self.phone.update(self.store, self.clock(), {n: getattr(look, n) for n in ("card", "ink", "action", "on_action")},
-                              self.listens_for, self.assistant.hints().names[:50])
+                              self.listens_for, self.assistant.hints().listen_for(self.listens_for))
 
     def _turn_to(self, name):
         """The next time it is drawn it is this screen. "projects/3" is one project, and "projects" all of them."""
@@ -572,9 +574,10 @@ class TaskManagerApp(App):
     def listen(self, by_itself=False):
         self._forget_listening()
         if self.listener.listening:
-            self.listener.finish()
+            if self._hears and monotonic() - self._hears > .5:  # else a double tap, or they were not sure that the first one had worked
+                self.listener.finish()
             return
-        self._by_itself = by_itself
+        self._by_itself, self._hears = by_itself, 0
         self.speaker.stop()
         if not self.listener.ready:
             self.offers = {"voices"}
@@ -585,10 +588,15 @@ class TaskManagerApp(App):
             self.softly(lambda: self._talk.show("listening"))
         self._set_up_ears()
         self.listener.listen(self._on_level, self._on_words, self._on_mic_problem)
+        self._stay_awake()
+
+    def _stay_awake(self):
+        """A phone that goes to sleep stops the download, and closes the microphone in the middle of a sentence."""
+        Window.allow_screensaver = not (self.downloads.busy or self.listener.listening)
 
     def _set_up_ears(self):
         ears = self.listener
-        ears.hints, ears.live = self.assistant.hints(), self.listens_for or None
+        ears.hints, ears.live, ears.patience = self.assistant.hints(), self.listens_for or None, self.store.get("patience")
         ears.online = self.conversation.write_down if self.conversation.ears == "online" else None
         ears.on_part, ears.on_language = self._on_part, self._on_language
 
@@ -615,6 +623,7 @@ class TaskManagerApp(App):
 
     @mainthread
     def _on_part(self, words):
+        self._hears = self._hears or monotonic()
         if self._talk:
             self._talk.heard(words)
 
@@ -631,6 +640,7 @@ class TaskManagerApp(App):
 
     @mainthread
     def _on_words(self, words):
+        self._stay_awake()
         if not self._talk:
             return
         if self._by_itself and not words.strip():  # nobody went on talking, so the talk is over
@@ -641,6 +651,7 @@ class TaskManagerApp(App):
 
     @mainthread
     def _on_mic_problem(self, problem):
+        self._stay_awake()
         if problem in (t(NO_EARS), t(NO_ANSWER)):
             words, self.offers = problem, {"voices"}
         else:
@@ -669,7 +680,7 @@ class TaskManagerApp(App):
     @mainthread
     def _files_came(self):
         """Some of it is there now, or broke off."""
-        Window.allow_screensaver = not self.downloads.busy  # a phone that sleeps stops the download
+        self._stay_awake()
         if self.phone and self.phone.find_brain():
             self._talker = self.phone.talker
             self.conversation.lend(self._talker)

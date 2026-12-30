@@ -231,7 +231,7 @@ def two_kinds(store, now):
 
 def test_the_ai_sees_which_tasks_belong_to_which_project(brain, two_kinds):
     seen = brain.begin("what are my projects?")["messages"][-1]["content"][0]["text"]
-    normal, _, projects = seen.partition("Open tasks in project House move (1 of 2 done):")
+    normal, _, projects = seen[seen.index("Normal tasks"):].partition("Open tasks in project House move (1 of 2 done):")
     assert "Normal tasks, in no project:\n1. Call the bank" in normal and "Rent a van" not in normal
     assert projects.startswith("\n2. Rent a van") and "Open tasks in project Website (no tasks yet):\nnone" in projects
 
@@ -256,3 +256,19 @@ def test_the_ai_does_not_make_a_project_by_opening_it(brain, store, two_kinds):
 def test_the_ai_knows_what_is_on_the_screen(brain, two_kinds):
     brain.here = two_kinds.id
     assert "On the screen now: project House move" in brain.begin("add buy boxes")["messages"][-1]["content"][0]["text"]
+
+
+def test_the_ai_is_told_which_task_was_added_last(brain, store, now):
+    store.add_task("Call mum", now=now)
+    store.add_task("Talk to CO", now=now)
+    said = brain.begin("delete the last added task")["messages"][-1]["content"][0]["text"]
+    assert "Added last: 2. Talk to CO" in said
+
+
+def test_nothing_was_added_last_when_there_is_nothing(brain):
+    assert "Added last: none" in brain.begin("hello")["messages"][-1]["content"][0]["text"]
+
+
+def test_the_ai_is_told_to_take_only_the_name(brain):
+    guide = brain.begin("hello")["system"]
+    assert "“add a task talk to CO” is the task “Talk to CO”" in guide and "Added last" in guide and "never add a task" in guide

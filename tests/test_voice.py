@@ -148,34 +148,54 @@ def run(sound, **kw):
 
 
 def test_stops_soon_after_the_person_stops_talking():
-    seconds, heard = run(np.concatenate([quiet(1), talk(2), quiet(3)]))
-    assert heard and 4.7 <= seconds <= 5.3
+    seconds, heard = run(np.concatenate([quiet(1), talk(2), quiet(5)]))
+    assert heard and 5.7 <= seconds <= 6.3
 
 
-@pytest.mark.parametrize("pause", [.5, 1.0, 1.3, 1.8])
+@pytest.mark.parametrize("pause", [.5, 1.0, 1.8, 2.4, 2.8])
 def test_a_moment_to_think_does_not_cut_the_person_off(pause):
-    seconds, _ = run(np.concatenate([quiet(.5), talk(1), quiet(pause), talk(1), quiet(3)]))
+    seconds, _ = run(np.concatenate([quiet(.5), talk(1), quiet(pause), talk(1), quiet(5)]))
     assert seconds > 2.5 + pause
 
 
 def test_someone_who_starts_at_once_is_heard_even_in_a_loud_room():
-    seconds, heard = run(np.concatenate([talk(1.5) * .5 + quiet(1.5, .025), quiet(4, .025)]))
-    assert heard and seconds < 4.1
+    seconds, heard = run(np.concatenate([talk(1.5) * .5 + quiet(1.5, .025), quiet(5, .025)]))
+    assert heard and seconds < 5.5
 
 
 def test_a_soft_voice_is_heard():
-    seconds, heard = run(np.concatenate([quiet(1, .0005), talk(2) * .06, quiet(4, .0005)]))
-    assert heard and 4.7 <= seconds <= 5.3
+    seconds, heard = run(np.concatenate([quiet(1, .0005), talk(2) * .06, quiet(5, .0005)]))
+    assert heard and 5.7 <= seconds <= 6.3
 
 
 def test_works_in_a_noisy_room():
-    seconds, heard = run(np.concatenate([quiet(1, .02), talk(2) + quiet(2, .02), quiet(3, .02)]))
-    assert heard and 4.7 <= seconds <= 5.3
+    seconds, heard = run(np.concatenate([quiet(1, .02), talk(2) + quiet(2, .02), quiet(5, .02)]))
+    assert heard and 5.7 <= seconds <= 6.3
 
 
 def test_gives_up_when_nobody_talks():
     seconds, heard = run(quiet(20))
-    assert not heard and 7 <= seconds <= 9
+    assert not heard and 14 <= seconds <= 16
+
+
+def test_someone_who_thinks_first_is_waited_for():
+    seconds, heard = run(np.concatenate([quiet(12), talk(2), quiet(5)]))
+    assert heard and seconds > 16
+
+
+def test_the_click_of_the_tap_is_not_the_whole_sentence():
+    seconds, _ = run(np.concatenate([quiet(.3), talk(.15), quiet(4), talk(2), quiet(5)]))
+    assert seconds > 9
+
+
+def test_a_short_answer_is_not_waited_on_for_long():
+    seconds, heard = run(np.concatenate([quiet(1), talk(.3), quiet(8)]))
+    assert heard and seconds < 4.6
+
+
+def test_the_patience_can_be_chosen():
+    seconds, _ = run(np.concatenate([quiet(1), talk(1), quiet(5), talk(1), quiet(9)]), pause=6)
+    assert 13.7 <= seconds <= 14.3
 
 
 def test_never_records_for_ever():

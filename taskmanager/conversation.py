@@ -69,7 +69,8 @@ class Conversation:
 
     def look_at(self, project_id):
         """This project is open on the screen now, or None."""
-        self.offline.here = self.brain.here = project_id
+        self.brain.here = project_id
+        self.offline.look_at(project_id)
 
     def lend(self, talker):
         self._talker = talker

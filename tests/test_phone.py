@@ -46,7 +46,7 @@ class Voice:
 class Recorder:
     level, heard, finished, problem = .5, True, False, None
 
-    def __init__(self, file):
+    def __init__(self, file, patience):
         self.file = file
 
     def start(self):
@@ -359,8 +359,8 @@ class Service:
     """The phone's own speech service. Each listening goes through one story: what the fields say, look after look."""
     stories, asked = [], []
 
-    def __init__(self, language, names):
-        self.asked.append((language, names))
+    def __init__(self, language, names, patience):
+        self.asked.append((language, names, patience))
         self._story, self._n, self.stopped = self.stories.pop(0), 0, 0
 
     def start(self):
@@ -401,8 +401,19 @@ def live(tmp_path, android, language="en", **more):
 def test_the_phones_speech_service_listens_live(tmp_path, android, service):
     service.stories.append([{}, {"words": "buy"}, {"words": "buy milk"}, {"words": "buy milk", "guesses": "by milk\nbuy milk"}])
     listener = live(tmp_path, android, hints=Hints(["Gym", "Rahim"], lambda text: 2 if text.startswith("buy") else 0))
-    assert listen(listener) == (["buy milk"], []) and service.asked == [("en", "Gym\nRahim")]
+    assert listen(listener) == (["buy milk"], []) and service.asked == [("en", "\n".join(listener.hints.listen_for("en")), 3000)]
+    assert service.asked[0][1].startswith("Gym\nadd a task\n") and service.asked[0][1].endswith("\nRahim")
     assert listener.parts == ["", "buy", "buy milk"] and not listener.listening  # "": it listens now
+
+
+def test_it_waits_as_long_as_was_chosen(tmp_path, android, service):
+    service.stories.append([{}, {"guesses": "buy milk"}])
+    listen(live(tmp_path, android, patience=6))
+    assert service.asked[0][2] == 6000
+    recorder = android.Recorder
+    android.Recorder = lambda *asked: (service.asked.append(asked), recorder(*asked))[1]
+    listen(live(tmp_path, android, None, patience=6))
+    assert service.asked[1][1] == 6000
 
 
 def test_nobody_said_anything_to_it(tmp_path, android, service):
@@ -464,7 +475,7 @@ def test_it_changes_to_the_language_that_was_spoken(tmp_path, android, service):
     service.stories += [[{}, {"spoken": "bn", "guesses": "comedy core"}], [{}, {"spoken": "bn", "guesses": "কাল দুধ কিনতে হবে"}]]
     listener = live(tmp_path, android, hints=Hints(makes_sense=lambda text: 2 if "দুধ" in text else 0))
     assert listen(listener) == (["কাল দুধ কিনতে হবে"], []) and listener.languages == ["bn"]
-    assert [language for language, _ in service.asked] == ["en", "bn"] and any("Bangla" in p for p in listener.parts)
+    assert [language for language, *_ in service.asked] == ["en", "bn"] and any("Bangla" in p for p in listener.parts)
 
 
 def test_words_that_make_sense_are_taken_whatever_the_phone_thinks_of_the_language(tmp_path, android, service):
@@ -631,6 +642,15 @@ def test_the_home_screen_microphone_can_see_that_the_app_was_updated(tmp_path, s
 
 def setup_of(tmp_path):
     return json.loads((tmp_path / "widget.json").read_text("utf-8"))
+
+
+def test_the_home_screen_microphone_waits_as_long_as_was_chosen(tmp_path, store, now):
+    phone = Phone(tmp_path, Android())
+    phone.update(store, now, {})
+    assert setup_of(tmp_path)["patience"] == 3
+    store.set("patience", 10)
+    phone.update(store, now, {})
+    assert setup_of(tmp_path)["patience"] == 10
 
 
 def test_hey_bolt_is_on_from_the_start_and_follows_its_switch(tmp_path, store, now):

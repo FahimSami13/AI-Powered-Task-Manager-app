@@ -7,7 +7,7 @@ import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from . import bangla_sense, facts, lang, morning, ordinary, plainer
+from . import bangla_sense, facts, lang, morning, ordinary, orders, plainer
 from .bangla import number, plain
 from .lang import t, tn
 from .match import best, like
@@ -88,9 +88,22 @@ class Thread:
         words, at, turn = self._topic
         return words if self._still(at, now) and turn >= self._lately[2] else ""
 
+    def _just_made(self, task, now):
+        self._made = (*(self._made[0] if self._still(self._made[1], now) else ()), task.id), now
+        self.store.set("just_added", [task.id, now.isoformat()])
+
+    def _from_the_other(self):
+        """The last task may have been added through the microphone on the home screen a moment ago, or in the app. That is the same talk."""
+        number, at = self.store.get("just_added") or (0, "")
+        at = at and datetime.fromisoformat(at)
+        if at and (not self._lately[1] or at > self._lately[1]) and number not in self._made[0]:
+            self._made = (*(self._made[0] if self._still(self._made[1], at) else ()), number), at
+            self._lately = (number,), at, self._turn - 1
+
     def _keep_the_thread(self, reply, text, now):
-        if reply.tasks and (reply.added or self._doing and self._doing.kind == "add"):
-            self._made = (*(self._made[0] if self._still(self._made[1], now) else ()), *(x.id for x in reply.tasks)), now
+        place, turn = self._opened
+        if place and turn == self._turn - 1 and reply.tasks and all((x.project_id if place.kind == "project" else x.section_id) == place.group.id for x in reply.tasks):
+            self._opened = place, self._turn  # they go on with it
         if reply.tasks:
             self._lately = tuple(x.id for x in reply.tasks), now, self._turn
         if self._doing and self._doing.kind in ("talk", "wonder", "tell", "unknown", "itself") and (about := ordinary.topic(text)):
@@ -200,8 +213,11 @@ class Thread:
 
     def _in_the_thread(self, text, now):
         bn = lang.of(text) == "bn"
-        if morning.read(text, now):
+        if morning.read(text, now) or orders.the_last(text):
             return text
+        task = next(iter(self.latest()), None)
+        if task and self._lately[0] == (task.id,) and self._lately[2] == self._turn - 1 and self._is_new(task, now) and (better := orders.put_right(text, task.title, now, self._mine(now))):
+            return better
         text = _THAT_ONE.sub(lambda m: plain("এ" if m[1] == plain("এই") else "ও") + plain("টা"), plain(text)) if bn else self._whom(text, now)
         text = bn and plainer.several_times_bn(text) or text
         text = self._more_of_the_last(text, now, bn)

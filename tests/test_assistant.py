@@ -95,7 +95,7 @@ def test_keeps_only_the_useful_words_in_the_title(helper, store, said, title):
 
 def test_repeating_tasks(ask, store):
     reply = ask("Remind me to take medicine every day at 9 pm")
-    assert reply.text == ("Added Take medicine to Office, every day at 9 PM, starting today. "
+    assert reply.text == ("Added Take medicine to Personal, every day at 9 PM, starting today. "
                           "I'll remind you at 8 PM and again at 9 PM.")
     assert ask("mark take medicine as done").text == "Take medicine is done. Next time is tomorrow at 9 PM."
     assert ask("stop repeating take medicine").text == "Take medicine won't repeat any more."

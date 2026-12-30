@@ -37,6 +37,9 @@ WORDS = {
     "Turn on dark mode": "ডার্ক মোড চালু করো",
     "Sorry, was that yes or no?": "দুঃখিত, হ্যাঁ না কি না?",
     "Okay, never mind.": "ঠিক আছে, থাক।", "Okay, no date.": "ঠিক আছে, কোনো তারিখ দিলাম না।",
+    "Deleted {title}. Say “undo” to get it back.": "{title} মুছে দিয়েছি। ফেরত চাইলে বলুন “ফিরিয়ে আনো”।",
+    "The last one you added is {item}.": "সবশেষে যোগ করা কাজ {item}।", "Do you mean {title}?": "আপনি কি {title} বলছেন?", "Is it for the {name} project?": "এটা কি {name} প্রজেক্টের জন্য?",
+    "Added {title} to {place}.": "{title} যোগ করেছি, {place} তালিকায়।",
     "Deleted {title}.": "{title} মুছে দিয়েছি।", "Okay, I kept it.": "ঠিক আছে, রেখে দিলাম।",
     "What should I call it?": "কাজটার নাম কী দেব?",
     "There's no {name} section yet. Should I make it?": "{name} নামে কোনো বিভাগ নেই। বানাব?",
@@ -250,6 +253,9 @@ WORDS = {
     "Please use at least {n} characters for the password.": "পাসওয়ার্ডে অন্তত {n}টি অক্ষর দিন।",
     "That password is not right.": "পাসওয়ার্ড ঠিক হয়নি।",
     "That code is not right.": "কোড ঠিক হয়নি।",
+    "When you pause, I wait": "আপনি থামলে আমি অপেক্ষা করি",
+    "Tap the microphone when you have finished, and I answer at once.": "কথা শেষ হলে মাইক্রোফোনে চাপ দিন, আমি সঙ্গে সঙ্গে উত্তর দেব।",
+    "{n} seconds": "{n} সেকেন্ড",
     "That was wrong too often. Please wait {n} seconds.": "অনেকবার ভুল হয়েছে। {n} সেকেন্ড পরে চেষ্টা করুন।",
 
     # ---- the online assistant

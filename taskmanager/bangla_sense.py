@@ -270,7 +270,7 @@ def _delete(said, now, mine):
 def _rename(said, now, mine):
     m = (_whole(r"(?P<t>.+?)(?:-?এর|ের|র)? (?:কাজটার |কাজের )?নাম(?:টা)? (?:(?:বদলে|পাল্টে|চেঞ্জ করে|পরিবর্তন করে|বদলিয়ে) )?(?P<n>.+?) (?:করো|করে দাও|দাও|রাখো|রেখে দাও)", said)
          or _whole(r"(?P<t>.+?)(?:-?কে|টাকে)? (?:বদলে|পাল্টে) (?P<n>.+?) (?:করো|করে দাও|দাও|রাখো)", said))
-    if m and _strong(m["t"], mine) and pull_when(m["n"], now)[1:3] == (None, None):
+    if m and (_strong(m["t"], mine) or m["t"] in {plain(x) for x in ("এটা", "ওটা", "সেটা", "কাজটা")}) and pull_when(m["n"], now)[1:3] == (None, None):
         return Command("rename", _name(m["t"]), means=m["n"])
 
 

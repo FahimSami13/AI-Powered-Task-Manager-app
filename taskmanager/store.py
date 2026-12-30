@@ -33,7 +33,9 @@ DEFAULTS = {
     "complete_told": False,    # they know that one download gives Bolt its own ears, voice and brain
     "get_voices": False,       # they asked for its ears and voice, so that download goes on after a break
     "get_brain": False,        # and for its brain
+    "just_added": [],          # the number of the task the assistant added last, and when. The app and the microphone on the home screen are two programs
     "ear_language": "",        # what that service listens for, "en" or "bn". Empty: the language of the app
+    "patience": 3,             # so many seconds it may be quiet while they talk, before they have finished
     # The online AI, an extra on top of the app's own assistant. Keys are kept only on this device
     "smart": False,            # False: always the offline assistant. True: the online AI, when it is set up and there is internet
     "service": "claude",       # a name from services.py

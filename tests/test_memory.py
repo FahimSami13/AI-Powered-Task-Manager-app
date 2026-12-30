@@ -117,7 +117,12 @@ def test_the_newest_choice_wins_when_a_word_points_both_ways(ask, store):
 
 def test_says_nothing_about_the_place_where_everything_goes_anyway(ask, store):
     ask("add call the bank tomorrow in office")
-    assert "because" not in ask("add call mum tomorrow").text and section(store) == "Office"
+    assert "because" not in ask("add call the plumbing people tomorrow").text and section(store) == "Office"
+
+
+def test_a_verb_alone_does_not_say_where_it_goes(ask, store):
+    ask("add call the bank tomorrow in office")
+    assert "because" not in ask("add call mum tomorrow").text and section(store) == "Personal"
 
 
 def test_one_exception_does_not_undo_a_habit(ask, store):
@@ -415,7 +420,7 @@ def test_shorter_answers_when_they_like_that(ask, store):
     for n in range(5):
         ask(f"add job {'abcde'[n]} tomorrow at {n + 1} pm")
     ask("keep it short")
-    assert ask("add call mum tomorrow at 5 pm").text == "Added Call mum to Office, tomorrow at 5 PM."
+    assert ask("add call mum tomorrow at 5 pm").text == "Added Call mum to Personal, tomorrow at 5 PM."
     assert "4 more" in ask("what are my dues").text
     ask("give me longer answers")
     assert "I'll remind you" in ask("add call dad tomorrow at 5 pm").text
@@ -476,7 +481,7 @@ def test_each_thing_can_be_forgotten_alone(ask, helper, store, clock):
         facts[0].forget()
         left = [f.text for f in helper.memory.facts()]
         assert left == [f.text for f in facts[1:]]
-    ask("add gym on saturday", "add buy eggs on saturday")
+    ask("add gym on saturday", "add blue paint on saturday")
     assert newest(store).time is None and section(store) == "Office"
     assert len(store.tasks()) == 7, "the tasks themselves stay"
 
@@ -496,9 +501,9 @@ def test_forgets_one_word(ask, store):
 
 
 def test_learns_again_after_forgetting(ask, helper, store):
-    ask("add buy milk tomorrow in personal", "forget everything you learned", "yes", "add buy bread tomorrow")
+    ask("add buy milk tomorrow in personal", "forget everything you learned", "yes", "add blue paint tomorrow")
     assert section(store) == "Office"
-    ask("add buy milk tomorrow in personal", "add buy bread on friday")
+    ask("add blue paint tomorrow in personal", "add blue pens on friday")
     assert section(store) == "Personal"
 
 

@@ -9,23 +9,26 @@ import java.nio.ByteOrder;
  * The same rules as EndOfSpeech in taskmanager/voice/listener.py.
  */
 final class EndOfSpeech {
-    private static final double PAUSE = 2.0, GIVE_UP = 8.0, LONGEST = 60.0;
+    static final int PAUSE = 3; // seconds
+    private static final double GIVE_UP = 15.0, LONGEST = 60.0, LITTLE = 0.25, AFTER_LITTLE = 5.0;
     private static final int LATELY = 60;
 
     boolean heard;
     float level; // 0 to 1, for drawing
     private final int rate;
     private final double atLeast; // how much must be loud, without a pause, to be speech
+    private final double pause; // so long it may be quiet after some words
     private final double[] lately = new double[LATELY]; // how loud it was; the quietest moment is the room itself
     private int fed;
     private double time, silent, loud;
 
     EndOfSpeech(int rate) {
-        this(rate, 0.1);
+        this(rate, 0.1, PAUSE);
     }
 
-    EndOfSpeech(int rate, double atLeast) {
+    EndOfSpeech(int rate, double atLeast, double pause) {
         this.atLeast = atLeast;
+        this.pause = pause;
         this.rate = rate;
     }
 
@@ -89,6 +92,8 @@ final class EndOfSpeech {
                 loud = 0;
             }
         }
-        return time >= LONGEST || (heard ? silent >= PAUSE : time >= GIVE_UP);
+        // A little sound may only have been the click of the tap, and nobody has begun yet
+        double enough = loud < LITTLE - 1e-9 ? Math.max(pause, AFTER_LITTLE) : pause;
+        return time >= LONGEST || (heard ? silent >= enough : time >= GIVE_UP);
     }
 }

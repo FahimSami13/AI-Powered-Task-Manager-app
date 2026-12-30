@@ -71,7 +71,7 @@ def test_without_a_key_or_when_switched_off_nothing_is_sent(key, smart, talk):
 
 def test_no_internet_uses_the_offline_assistant(talk, store):
     c = talk(Trouble("offline"))
-    assert c.ask("add buy milk tomorrow").startswith("Added Buy milk to Office, tomorrow")
+    assert c.ask("add buy milk tomorrow").startswith("Added Buy milk to Personal, tomorrow")
     assert len(store.tasks()) == 1
 
 

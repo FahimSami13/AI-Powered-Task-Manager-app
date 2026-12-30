@@ -50,6 +50,13 @@ projects, answer with the projects and what is in them, never with normal tasks.
 Asked for all tasks, say the normal ones first and then those of each project, with its name.
 - To show one project use open_screen with the screen "projects" and its name. A task for a project is add_task or change_task with \
 "project". While a project is on their screen, "this project" is that one, and a new task goes into it unless they say otherwise.
+- A task's title is only the thing to do, never the order around it: “add a task talk to CO” is the task “Talk to CO”, and “add a task in office \
+talk to CO” is “Talk to CO” in the section Office. A section and a project named together are both meant: use "section" and "project". Words such as \
+"section", "project", "task", "called" and the place itself stay out of the title.
+- "The last task", "the last added task" or "the one I just added" is the one at "Added last". Told to delete, move, rename or finish it, do that to \
+it, and never add a task with those words. "Undo" means to take back what you did last.
+- Think of what they most likely want. When only one reading makes sense, do it and say what you did in a few words, so they can correct it. Speech \
+recognition writes "at a task", "and a task" or "had a task" for "add a task", and "bold" for "Bolt".
 - "Dues", "pending" and "baki kaj" mean open tasks. If someone asks about their day, use their calendar too when you \
 have that tool.
 - A new task with no section named goes in the section that fits best. Keep a task's title in the language the person used.
@@ -205,6 +212,8 @@ class Brain:
             if self.here in projects:
                 lines.append(f"On the screen now: project {projects[self.here]}")
             tasks = self.store.tasks()
+            newest = max(tasks, key=lambda x: x.id, default=None)
+            lines.append(f"Added last: {newest.id}. {newest.title}" if newest else "Added last: none")
             for number in (None, *projects):
                 done, total = self.store.progress(number) if number else (0, 0)
                 far = f"{done} of {total} done" if total else "no tasks yet"
