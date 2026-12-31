@@ -566,7 +566,7 @@ _LEADS = [re.compile(p, re.I) for p in (
     r"let me know (?:to|about|when)\s+",
     r"(?:make|be) sure (?:that )?(?:(?:i|we)(?: also| really)?(?: do not forget to| remember to| have to| need to| will)?|to)\s+",
     r"(?:i|we)(?: also| still| really| just)? (?:have(?! (?:been|never|always|no|not|had|lost|nothing|so much|a feeling|a doubt)\b)|need|must|should|ought|had better|am supposed|am going|am planning|plan|want|would like|will|got|am meant|have got|promised)(?: really| also| probably| definitely| maybe)?(?: got)?(?: to)?(?: be)?\s+",
-    r"there is (?:(?:the|my|this) )?(?=\S)",
+    r"there is (?!(?:an? |some |the |so much |too much |any )?(?:(?:big|small|little|serious|real|huge) )?(?:problems?|issues?|mistakes?|errors?|bugs?|lots?|something|nothing|someone|somebody|no|not|much|many|chance|way|reason|difference|doubt)\b)(?:(?:the|my|this) )?(?=\S)",
     r"it is (?=my |the )",
     r"(?:set|put|get|sort) (?:something|it|this) (?:up|in|down|together)(?: for| to| about)?\s+",
     r"(?:a|an) new (?:task|reminder)[\s,:-]+",

@@ -35,7 +35,7 @@ def test_asks_which_one_when_two_fit(helper, store, answer, left):
     store.add_task("Call Karim", day=TODAY)
     store.add_task("Call Rahim", day=TODAY + timedelta(1))
     asked = helper.hear("I made the call")
-    assert asked.text == "Which one do you mean?" and len(asked.choices) == 2 and store.tasks(done=True) == []
+    assert asked.text.startswith("Which one do you mean? ") and all(x in asked.text for x in asked.choices) and len(asked.choices) == 2 and store.tasks(done=True) == []
     helper.hear(answer)
     assert titles(store) == left
 

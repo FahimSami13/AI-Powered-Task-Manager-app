@@ -33,6 +33,7 @@ DEFAULTS = {
     "complete_told": False,    # they know that one download gives Bolt its own ears, voice and brain
     "get_voices": False,       # they asked for its ears and voice, so that download goes on after a break
     "get_brain": False,        # and for its brain
+    "spoken_of": [],          # the same for the task they only spoke about
     "just_added": [],          # the number of the task the assistant added last, and when. The app and the microphone on the home screen are two programs
     "ear_language": "",        # what that service listens for, "en" or "bn". Empty: the language of the app
     "patience": 3,             # so many seconds it may be quiet while they talk, before they have finished

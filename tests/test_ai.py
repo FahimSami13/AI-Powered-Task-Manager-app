@@ -272,3 +272,41 @@ def test_nothing_was_added_last_when_there_is_nothing(brain):
 def test_the_ai_is_told_to_take_only_the_name(brain):
     guide = brain.begin("hello")["system"]
     assert "“add a task talk to CO” is the task “Talk to CO”" in guide and "Added last" in guide and "never add a task" in guide
+
+
+# ---------------------------------------------------------------- a task that is there already
+
+def test_a_task_that_is_there_is_not_added_again(brain, store, now):
+    there = store.add_task("Talk to CO", day=MON, time=time(18), now=now)
+    brain.begin("there is a task named talk to CO. Reschedule it for tomorrow at 5 pm")
+    body = brain.take(says(uses("add_task", title="talk to co", day="2026-12-29", time="17:00"), stop="tool_use"))
+    answer = results(body)["t1"]
+    assert answer["is_error"] and f"number {there.id}" in answer["content"] and "change_task" in answer["content"]
+    assert [(x.title, x.day) for x in store.tasks()] == [("Talk to CO", MON)]
+    brain.take(says(uses("change_task", "t2", id=there.id, day="2026-12-29", time="17:00"), stop="tool_use"))
+    assert [(x.title, x.day, x.time) for x in store.tasks()] == [("Talk to CO", date(2026, 12, 29), time(17))]
+
+
+def test_a_second_one_with_the_same_name_when_they_want_it(brain, store, now):
+    store.add_task("Talk to CO", now=now)
+    brain.begin("add another task talk to CO for Friday")
+    body = brain.take(says(uses("add_task", title="Talk to CO", day="2027-01-01", another=True), stop="tool_use"))
+    assert not results(body)["t1"].get("is_error") and len(store.tasks()) == 2
+
+
+def test_a_finished_one_does_not_stand_in_the_way(brain, store, now):
+    store.set_done(store.add_task("Talk to CO", now=now).id, True, now=now)
+    brain.begin("add talk to CO")
+    assert not results(brain.take(says(uses("add_task", title="Talk to CO"), stop="tool_use")))["t1"].get("is_error")
+
+
+def test_the_same_name_in_another_project_is_another_task(brain, store, now):
+    store.add_task("Write the plan", project_id=store.add_project("Website").id, now=now)
+    brain.begin("add write the plan to the project House")
+    body = brain.take(says(uses("add_task", title="Write the plan", project="House"), stop="tool_use"))
+    assert not results(body)["t1"].get("is_error") and len(store.tasks()) == 2
+
+
+def test_the_rules_say_so(brain):
+    guide = brain.begin("hello")["system"]
+    assert "There is a task named" in guide and "never add" in guide

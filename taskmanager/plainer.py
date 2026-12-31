@@ -137,7 +137,7 @@ WHAT_OF_IT = (_NOW + r"what (?:is|are|was)(?: still)? (?:open|left|missing|pendi
 LEFT_THERE = _NOW + r"what (?:else )?(?:is|are)(?: still)?(?: (?:open|left|missing|pending|undone|not done|to do|remaining))? (?:in )?(?:there|it|that one)(?: (?:now|still|to do))?"
 WORKING_ON = _NOW + r"(?:which|what) projects? (?:am i|are we) (?:(?:currently|now) )?(?:working on|doing|in|busy with)(?: (?:now|right now|at the moment|currently))?"
 OPEN_IT = _NOW + r"(?:open|show)(?: me)? (?:it|that|this)(?: (?:for me|please|now|up))*"
-MAKE_IT_REPEAT = (r"(?:(?:and|also|then|so|but|actually|please|ok|okay)[\s,]+)*(?:(?P<x>(?:the|my|our) [\w' -]{2,40}?)[\s,]+)?(?:(?:make|do|set|put|have|keep) (?:it|that|this|them)|(?:should|must|has to|have to|needs? to) be|(?:is|are)(?= (?:daily|weekly|monthly)))"
+MAKE_IT_REPEAT = (r"(?:(?:and|also|then|so|but|actually|please|ok|okay)[\s,]+)*(?:(?P<x>(?:the|my|our) [\w' -]{2,40}?)[\s,]+)?(?:(?:make|do|set|put|have|keep) (?:it|that|this|them)(?:(?: to)? (?:repeat(?:ed|ing)?|recur(?:ring)?|happen))?|(?:should|must|has to|have to|needs? to) be|(?:is|are)(?= (?:daily|weekly|monthly)))"
                   r"(?: (?:a|an))? (?P<w>daily|weekly|monthly|(?:every|each) .+?)(?: (?:thing|task|one|job|routine|habit))?")
 OFTEN = {"daily": "every day", "weekly": "every week", "monthly": "every month"}
 TOO_MUCH = r"\b(?:too many|too much|so many|so much|a lot of|lots of)\b"

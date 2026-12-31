@@ -113,6 +113,10 @@ WORDS = {
     "I'll remind you {first} and again {second}.": "{first} একবার, আবার {second} মনে করিয়ে দেব।",
     "Which task? Say its name too.": "কোন কাজ? নামটাও বলুন।",
     "I can't find a task called {title}.": "{title} নামে কোনো কাজ খুঁজে পাইনি।",
+    "Should I add it for {when}?": "{when} যোগ করব?", "Should I add it?": "নতুন করে যোগ করব?",
+    "{title} is on your list, due {when}.": "{title} আপনার তালিকায় আছে, সময় {when}।", "{title} is on your list, with no date.": "{title} আপনার তালিকায় আছে, কোনো তারিখ দেওয়া নেই।",
+    "What should I do with it?": "এটা নিয়ে কী করব?", "or": "নাকি",
+    "I always remind you one hour before, and again when it is due.": "আমি সব সময় এক ঘণ্টা আগে একবার, আবার ঠিক সময়ে মনে করিয়ে দিই।",
 
     # ---- when it is not sure, and what it can take back
     "Which one do you mean?": "কোনটার কথা বলছেন?",

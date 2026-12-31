@@ -91,12 +91,12 @@ class Memory:
         if same:
             return same.section_id, ""
         score = Counter()
-        for word in wanted:
+        for word in sorted(wanted):
             votes = Counter()
             for age, task in enumerate([x for x in past if word in _words(x.title)][:8]):
                 votes[task.section_id] += _FADES ** age
             for section_id, vote in votes.items():
-                score[section_id] += vote / (sum(votes.values()) + .5)  # one example is less sure than four
+                score[section_id] += vote / (sum(votes.values()) + .5) * (.99 if word in VERBS else 1)  # one example is less sure than four, and a noun says more than a verb
         best = max(score, key=score.get, default=None)
         if best is None or score[best] < _SURE:
             return None, ""

@@ -5,7 +5,7 @@ Say "Hey Bolt", even when the app is closed, and it adds tasks, reads out your d
 
 ### [⬇ Download the app for Android](https://github.com/FahimSami13/AI-Powered-Task-Manager-app/raw/main/download/TaskManager.apk)
 
-Version 7.2, about 49 MB, free, no account needed. বাংলায়: উপরের লিংকে চাপ দিন, ফাইলটি নামলে সেটি খুলে Install চাপুন।
+Version 7.3, about 49 MB, free, no account needed. বাংলায়: উপরের লিংকে চাপ দিন, ফাইলটি নামলে সেটি খুলে Install চাপুন।
 
 | Your day | Talk to Bolt | Every morning |
 | :---: | :---: | :---: |
@@ -74,6 +74,7 @@ Say it your own way, in English or Bangla, whichever language the app is set to.
 - Mark call mum as done / Move call mum to Friday at 6 PM / Delete call mum
 - Add a task talk to CO in office / Add a task in the House move project book the van / অফিস সেকশনে একটা কাজ যোগ করো রিপোর্ট জমা দেওয়া
 - Delete the last added task / Move the last task to tomorrow / Undo / শেষ কাজটা মুছে দাও
+- There is a task named talk to CO. Reschedule it for tomorrow at 5 PM / Reschedule talk to CO and buy milk for Friday / রিপোর্ট নামে একটা কাজ আছে, ওটা কাল বিকাল পাঁচটায় সরাও
 - When something came out wrong: No, I said talk to CEO / Wrong section, personal / না আমি বলেছি ব্যক্তিগত সেকশনে
 - Create a section called Gym / Create a project called House move
 - What are my projects? / What is left in House move? / What are my normal tasks?
@@ -215,6 +216,7 @@ Without the brain everything else works, only without free talk.
 | `taskmanager/quick.py`, `service_quickadd.py` | The helper that answers when the app is closed |
 | `taskmanager/called.py`, `ui/wake.py`, `android/ear/` | "Hey Bolt": finding the name in a sentence, the switches, and the small ear that waits for it |
 | `taskmanager/voice/`, `tools/get_voices.py` | Speaking and listening, and the voice files |
+| `taskmanager/orders.py`, `already.py` | The task's name without the order around it, and a task that is on the list already: "there is a task named …, reschedule it" |
 | `taskmanager/project_sense.py`, `project_deeds.py` | Projects by voice: finding the one that is meant, and keeping it apart from the normal tasks |
 | `taskmanager/ui/` | The screens. All colours are in `look.py`; `calm.py` keeps the app quick |
 | `taskmanager/backgrounds.py`, `tools/backgrounds.py` | The names of the backgrounds, and how the pictures are made |

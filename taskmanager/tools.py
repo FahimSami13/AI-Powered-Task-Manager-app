@@ -47,7 +47,8 @@ _TASK = {
 
 _TOOLS = [
     (None, _tool("add_task", "Add one task. Call it once per task whenever someone mentions something they need to do, "
-                 "remember or be reminded of.", ["title"], **_TASK)),
+                 "remember or be reminded of. Never for a task that is in the open tasks already: that is change_task.", ["title"], **_TASK,
+                 another={"type": "boolean", "description": "True only when they clearly want a second task with the same title."})),
     (None, _tool("change_task", "Change an open task: rename it, move it to another day or time, put it in another "
                  "section or project, or make it repeat. Send only what changes.", ["id"], id=_ID, **_TASK,
                  stop_repeating={"type": "boolean", "description": "True to make it a one-time task."})),
@@ -210,7 +211,7 @@ class Tools:
 
     # ------------------------------------------------ tasks
 
-    def _add_task(self, title, **what):
+    def _add_task(self, title, another=False, **what):
         if what.get("time", "none") != "none" and what.get("day", "none") == "none":
             raise Wrong("A time needs a day.")
         if what.get("repeat") and what.get("day", "none") == "none":
@@ -218,7 +219,18 @@ class Tools:
         title = " ".join(title.split())
         if not title:
             raise Wrong("title is empty.")
+        there = next((x for x in self.store.tasks() if x.title.casefold() == title.casefold() and self._same_project(x, what.get("project"))), None)
+        if there and not another:
+            raise Wrong(f"{there.title} is on the list already, as number {there.id}. To move or change it use change_task with that number. "
+                        "Only if they clearly want a second one, call add_task again with another set to true.")
         return self._saved(self.store.add_task(**self._fields(title, **what), now=self.clock()))
+
+    def _same_project(self, task, name):
+        """Is it in the project they name? With none named, any will do."""
+        if name is None:
+            return True
+        project = next((x for x in self.store.projects() if x.id == task.project_id), None)
+        return (project.name.casefold() if project else "none") == name.strip().casefold()
 
     def _change_task(self, id, stop_repeating=False, **what):
         task = self._task(id)

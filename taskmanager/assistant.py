@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
 
-from . import about, bangla, bangla_sense, banglish, chat, errands, facts, lang, morning, ordinary, orders, project_sense, sense
+from . import about, already, bangla, bangla_sense, banglish, chat, errands, facts, lang, morning, ordinary, orders, project_sense, sense
 from .bangla import plain
 from .agenda import is_overdue
 from .backgrounds import DARK, partner
@@ -47,7 +47,7 @@ _IT = {"it", "that", "this", "that one", "this one", "the last one", "এটা"
 
 
 _FIRST = {"first task", "first one", "first", "the first task", "the first one", "the first", "প্রথম কাজ", "প্রথম কাজটা", "প্রথমটা"}
-_NO_NAME = {"task", "a task", "one", "কাজ", "কাজটা", "কাজটি", "একটা কাজ"}
+_NO_NAME = {"task", "a task", "one", "some task", "one task", "another task", "the task", "this task", "that task", "one of my tasks", "something", "কাজ", "টাস্ক", "টাস্কটা", "একটা টাস্ক", "কাজটা", "কাজটি", "একটা কাজ"}
 
 
 @dataclass
@@ -161,6 +161,11 @@ class Assistant(Thread, Company, Deeds, Projects):
         self._turn, self._step = self._turn + 1, False
         self._from_the_other()
         mine = self._mine(now)
+        text, answer = self._there_already(orders.aliased(text, mine), now, mine)
+        if answer:
+            self._keep_the_thread(answer, text, now)
+            self._last = answer
+            return answer
         text = orders.apart(orders.aliased(orders.repaired(text), mine), mine)
         text = self._in_the_thread(self._with_the_person(text, now), now)
         for_all, those = project_sense.for_all(text, self.store.projects(), self._project_here(self.store.projects(), now))
@@ -253,7 +258,8 @@ class Assistant(Thread, Company, Deeds, Projects):
         if len(reply.tasks) == 1:
             self._it = reply.tasks[0].id
         elif command.kind not in ("yes", "no"):
-            self._it = None
+            same = command.kind == "errand" and text.strip(" .!?।").casefold()  # "call the bank", which is a task of theirs too
+            self._it = next((x.id for x in self.store.tasks() if x.title.casefold() == same), None) if same else None
         if command.kind in _QUESTIONS and not self.is_waiting:
             self.memory.note_question(text)
             reply = self._ask_if_that_was_it(reply, missed, text)
@@ -411,6 +417,9 @@ class Assistant(Thread, Company, Deeds, Projects):
         if not self._several and not waiting and self._planning(now) and (reply := self._in_the_plan(command, text, now)):
             return reply
         command = self._doing = self._it_in_the_deed(command)
+        if command.kind in ("move", "delete", "done", "place", "untime") and not command.everything and (those := already.several(command.title, self.store.tasks())):  # "reschedule talk to CO and buy milk"
+            self._lately = tuple(x.id for x in those), now, self._turn
+            command = self._doing = replace(command, title="them")
         if (many := orders.how_many(command.title)) > 1:  # "the last two tasks"
             self._lately = tuple(x.id for x in self.latest(many)), now, self._turn
             command = self._doing = replace(command, title="them")
@@ -735,9 +744,8 @@ class Assistant(Thread, Company, Deeds, Projects):
 
     def _answer_that_one(self, command, text, now, c, task):
         if command.kind == "yes":
-            return getattr(self, "_do_" + c.kind)(replace(c, title=task.title), now)
-        if command.kind == "no":
-            return Reply(t("Which task? Say its name too."))
+            return self._do_it_to(task, c, now)
+        return self._answer_its_name(command, text, now, c) or (self._ask_its_name(c) if command.kind == "no" else None)
 
     def _do_newest(self, c, now):
         """"What did I add last?\""""
@@ -1123,12 +1131,12 @@ class Assistant(Thread, Company, Deeds, Projects):
                 return self._task_we_mean(), None
             if lately := self._spoken_of():
                 return (lately[0], None) if len(lately) == 1 else (None, self._ask_which(lately))
-            return None, Reply(t("Which task? Say its name too."))
+            return None, self._ask_its_name()
         if not key(wanted) or key(wanted) in _NO_NAME:
-            return None, Reply(t("Which task? Say its name too."))
+            return None, self._ask_its_name()
         found = best(self.memory.meaning(wanted) or wanted, self.store.tasks())
         if len(found) == 1 or found and len({x.title.casefold() for x in found}) == 1 and not found[1].day:
             return found[0], None
         if found and len({(x.title.casefold(), x.day) for x in found}) == 1 and self._doing.kind in ("done", "about", "when"):  # the medicine at 11 comes before the one at 10 PM
             return min(found, key=lambda x: (x.time is None, x.time)), None
-        return None, self._ask_which(found) if found else Reply(t("I can't find a task called {title}.", title=self._typed(wanted) if self._typed else wanted))
+        return None, self._ask_which(found) if found else self._not_there(wanted, now=self.clock())

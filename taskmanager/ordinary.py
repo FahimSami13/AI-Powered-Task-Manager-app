@@ -188,7 +188,7 @@ _DAYS_LEFT_BN = plain(r"(?P<t>.+?)(?:-?এর|ের|র)?(?: জন্য)? (?:
 _MY_DAY = r"(?: (?:(?:my|the|our|a) )*(?:(?:whole|entire|busy) )?(?:day|morning|evening|afternoon|week|work|tasks?|schedule|things|routine|to-?dos?))?"
 _PLAN = (rf"(?:(?:can|could|will|would) you (?:please )?)?(?:(?:please |just )*(?:help me(?: to| with)?|let us|i (?:want|need|would like|have) to|we (?:need|have) to|shall we|can we) )*"
          rf"(?:plan(?:ning)?|organi[sz]e|arrange|sort out|schedule|prepare)(?: out)?{_MY_DAY}(?: with me| for me| together)?(?P<w>(?: .+)?)")
-_BUSY = (r"(?:i|we) (?:have|have got|will have|am going to have)(?: got)? (?:a lot of|so much|so many|lots of|many|too much|too many|plenty of|a lot|a ton of|loads of) ?(?:work|things|tasks|stuff|jobs|appointments|to do)?(?: to do)?(?P<w> .+)|"
+_BUSY = (r"(?:(?:i|we) (?:have|have got|will have|am going to have)(?: got)?|there (?:is|are|will be)) (?:a lot of|so much|so many|lots of|many|too much|too many|plenty of|a lot|a ton of|loads of) ?(?:work|things|tasks|stuff|jobs|appointments|to do)?(?: to do)?(?P<w> .+)|"
          r"(?P<w2>.+?) (?:is|will be|is going to be|looks)(?: gonna be)? (?:an? |very |really |so |quite |pretty )*(?:busy|full|hectic|long|crazy)(?: day| one)?|"
          r"i (?:am|will be|am going to be) (?:very |really |so |quite |pretty )*(?:busy|occupied)(?P<w3> .+)")
 _BUSY_BN = plain(r"(?P<w>.*?) ?(?:আমার |আমাদের )?(?P<w2>.*?) ?(?:অনেক|খুব|মেলা|একগাদা|প্রচুর|অনেকগুলো|অনেক অনেক|বেশ) ?(?:বেশি )?(?:কাজ|কাজকর্ম|কাজের চাপ|চাপ|ব্যস্ততা|ব্যস্ত)(?: (?:আছে|থাকবে|থাকব|থাকবো|আছি|হবে))?")
@@ -296,8 +296,12 @@ def read(text, now, first, mine):
         return Command("overdue")
     if (m := _whole(_PLAN, said)) and (not m["w"].strip() and re.search(r"\b(?:day|morning|evening|week|schedule|routine)\b", said, re.I) or _day_in(m["w"], now)):
         return Command("plan", day=_day_in(m["w"], now) or now.date())
-    if (m := _whole(_BUSY, said)) and (day := _day_in(_held(m, "w", "w2", "w3"), now)) and day > now.date():
-        return Command("plan", day=day, on=True)
+    if m := _whole(_BUSY, said):
+        day = _day_in(_held(m, "w", "w2", "w3"), now)
+        if day and day > now.date():
+            return Command("plan", day=day, on=True)
+        if re.match(r"(?:(?:i|we) (?:have|will have|am going to have)|there (?:is|are|will be))\b", said, re.I):  # "there is a lot of work today" is no task: say which ones they are
+            return Command("list", day=day) if day else Command("pending", means="busy")
     if (m := _whole(_REMEMBER, said)) and first.kind == "unknown":
         words = _held(m, "q", "q2", "q3", "t")
         return Command("remember", " ".join(w for w in re.findall(r"[\w'-]+", words) if w.lower() not in _EMPTY) or "go", means=words)

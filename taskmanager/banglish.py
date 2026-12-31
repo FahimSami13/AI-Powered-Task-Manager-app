@@ -26,7 +26,7 @@ _WORDS = """
 পিছিয়ে:pichiye | এগিয়ে:egiye | মনে:mone | করিয়ে:koriye,koraye,koraiya,korai | করায়:koray | ভুলে:bhule,vule | ভুলো:bhulo,vulo | মুছে:muche | মোছো:mocho | ফেলে:fele | বাদ:bad,baad | বাতিল:batil
 যোগ:jog,zog | চালু:chalu | বন্ধ:bondho,bndho | নতুন:notun,natun | নামে:name | নাম:naam,nam | জানো:jano | জানেন:janen | বউ:bou,bow | বউয়ের:bouer,bower | থাকি:thaki | থাকো:thako | কৌতুক:koutuk,kowtuk | গল্প:golpo | হাসাও:hashao,hasao | বানিয়েছে:baniyeche | সম্পর্কে:somporke,shomporke | একটা:ekta,akta | একটি:ekti | একটু:ektu,aktu | আরেকটা:arekta | আরেকবার:arekbar | আবার:abar
 আর:ar,aar | এবং:ebong,ebng | ও:o | তারপর:tarpor,tarpore | এরপর:erpor,erpore | পরে:pore | পর:por | আগে:age,aage | থেকে:theke,thke | পর্যন্ত:porjonto | জন্য:jonno,jonne | নিয়ে:niye | দিয়ে:diye | সাথে:sathe,shathe
-কাছে:kache | মধ্যে:moddhe | এখন:ekhon,akhon,ekon | এখনো:ekhono | এখনই:ekhoni | এই:ei | এটা:eta | ওটা:ota,oita,oyta,oitah | এইটা:eita,aita | সেটা:sheta | তো:to | যে:je | কিন্তু:kintu | অনেক:onek | খুব:khub
+কাছে:kache | মধ্যে:moddhe | এখন:ekhon,akhon,ekon | এখনো:ekhono | এখনই:ekhoni | এই:ei | এটা:eta | ওটা:ota,oita,oyta,oitah | ওটাকে:otake,oitake,oytake | এটাকে:etake,eitake | সেটাকে:shetake,setake | এইটা:eita,aita | সেটা:sheta | তো:to | যে:je | কিন্তু:kintu | অনেক:onek | খুব:khub
 আজ:aj,aaj | আজকে:ajke,ajk,aajke | আজকের:ajker,aajker | কাল:kal,kaal | কালকে:kalke,kalk | কালকের:kalker | আগামীকাল:agamikal | আগামী:agami | পরশু:porshu,porsu | গতকাল:gotokal | প্রতিদিন:protidin,proti din | রোজ:roj | প্রতি:proti
 সকাল:shokal,sokal | সকালে:shokale,sokale | ভোরে:bhore,vore | ভোর:bhor,vor | দুপুর:dupur | দুপুরে:dupure | বিকাল:bikal,bikel | বিকালে:bikale,bikele | সন্ধ্যা:shondha,sondha,shondhya | সন্ধ্যায়:shondhay,sondhay | রাত:raat,rat | রাতে:raate,rate
 শনিবার:shonibar,sonibar | রবিবার:robibar | সোমবার:shombar,sombar | মঙ্গলবার:mongolbar | বুধবার:budhbar,budbar | বৃহস্পতিবার:brihospotibar,brihoshpotibar,bishudbar | শুক্রবার:shukrobar,sukrobar
@@ -140,6 +140,7 @@ def read(text):
         return text, None
     text = re.sub(r"\b(raat|rat|shokal|sokal|bikal|bikel|dupur|bhor|vor|\w+bar|\w+din|mash|shoptaho) e\b", r"\1e", text, flags=re.I)  # speech services write it apart
     text = re.sub(r"\b(raat|rat|shokal|sokal|bikal|bikel|dupur) ?bela\b", r"\1e", text, flags=re.I)
+    text = re.sub(r"\b(?:name|naam ?e|nam ?e|name e)(?= (?:ekta|akta|ekti|arekta|notun|natun) )|(?<=\w )name$", "নামে", text, flags=re.I)  # "report name ekta kaj", and not the English word
     typed, out = {}, []
     for word in re.findall(r"\d[\d:.]*\d|\d|[A-Za-z']+|[^\sA-Za-z\d]+", text):
         # "ma ke" is মাকে, not "who", but "amar boss ke" asks who that is

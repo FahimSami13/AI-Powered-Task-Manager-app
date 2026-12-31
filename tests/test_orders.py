@@ -601,3 +601,30 @@ def test_what_was_added_by_hand_is_not_just_added_by_talking(bolt, store, now):
     bolt.hear("add a task talk to CO")
     store.add_task("Send the file", now=now)
     assert "Delete Send the file?" in other_ear(store, now, seconds=30).hear("delete the last added task").text
+
+
+# ---------------------------------------------------------------- "X nامে একটা কাজ"
+
+@pytest.mark.parametrize("said", """রিপোর্ট নামে একটা কাজ যোগ করো
+রিপোর্ট নামের একটা টাস্ক যোগ করো
+রিপোর্ট নামে একটা টাস্ক অ্যাড করো
+রিপোর্ট নামে নতুন একটা টাস্ক বানাও
+একটা কাজ যোগ করো রিপোর্ট নামে
+একটা কাজ যোগ করো যার নাম রিপোর্ট
+একটা কাজ যোগ করো নাম রিপোর্ট
+রিপোর্ট নামে অফিস সেকশনে একটা কাজ যোগ করো
+অফিস সেকশনে রিপোর্ট নামে একটা কাজ যোগ করো
+কাল বিকাল পাঁচটায় রিপোর্ট নামে একটা টাস্ক যোগ করো
+রিপোর্ট নামে একটা টাস্ক যোগ করো কাল বিকাল পাঁচটায়""".splitlines())
+def test_one_word_and_a_task_by_that_name_in_bangla(store, now, said):
+    Assistant(store, clock=lambda: now).hear(said)
+    task, = store.tasks()
+    assert task.title == "রিপোর্ট"
+    assert ("কাল" in said) == bool(task.time and task.time.hour == 17)
+
+
+@pytest.mark.parametrize("said", ["report name ekta kaj add koro", "report name ekta task add koro", "report name ekta task add koro kal bikal 5 tay", "ekta task add koro report name", "talk to CO name ekta task add koro"])
+def test_a_task_by_that_name_in_banglish(store, now, said):
+    Assistant(store, clock=lambda: now).hear(said)
+    task, = store.tasks()
+    assert task.title.casefold() in ("report", "talk to co")

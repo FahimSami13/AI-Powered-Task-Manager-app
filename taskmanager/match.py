@@ -179,8 +179,9 @@ def like(a, b):
 
 
 def words(text):
-    """The words that say something."""
-    return [w for w in re.findall(r"[\w\u0980-\u09ff']+", plain(text).casefold()) if w not in _SMALL]
+    """The words that say something. "C O" and "C.O." are the one word "CO"."""
+    text = re.sub(r"(?<![\w'])[a-z](?:(?:\. ?| )[a-z](?![\w']))+", lambda m: re.sub(r"[. ]", "", m[0]), plain(text).casefold())
+    return [w for w in re.findall(r"[\w\u0980-\u09ff']+", text) if w not in _SMALL]
 
 
 def _weight(word):

@@ -99,6 +99,10 @@ class Thread:
         if at and (not self._lately[1] or at > self._lately[1]) and number not in self._made[0]:
             self._made = (*(self._made[0] if self._still(self._made[1], at) else ()), number), at
             self._lately = (number,), at, self._turn - 1
+        number, at = self.store.get("spoken_of") or (0, "")
+        at = at and datetime.fromisoformat(at)
+        if at and (not self._lately[1] or at > self._lately[1]):
+            self._lately = (number,), at, self._turn - 1
 
     def _keep_the_thread(self, reply, text, now):
         place, turn = self._opened
@@ -250,6 +254,8 @@ class Thread:
             if pull_when(often, now).repeat and (best(m["x"], self.store.tasks(), .6) if m["x"] else len(self._spoken_of()) == 1):
                 return f"repeat {m['x'] or 'it'} {often}"
         lately = self._spoken_of()
+        if len(lately) == 1 and _whole(r"(?:(?:and|so|but|ok|okay)[\s,]+)*(?:when|what time|what day|which day|what date) (?:is|was) (?:it|that|this|that one)(?: due| for| on| set(?: for)?| scheduled(?: for)?)?", raw):
+            return f"when is {lately[0].title} due"
         if (m := _whole(plainer.BUT_NOT, raw)) and len(lately) == 1 and lately[0].repeat and lately[0].repeat.unit == "day" and lately[0].repeat.every == 1:
             days = [d for d in DAYS if d != m["d"].lower()]
             return f"repeat it every {', '.join(days[:-1])} and {days[-1]}"

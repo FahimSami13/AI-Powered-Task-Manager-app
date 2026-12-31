@@ -7,7 +7,7 @@ import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from . import orders
+from . import already, bangla, orders
 from .backgrounds import NAMES
 from .lang import group_name, t, tn
 from .match import best
@@ -24,13 +24,95 @@ def _and(*parts):
     return " ".join(p for p in parts if p)
 
 
+_CAN_BE_A_NAME = {"add", "unknown", "errand", "talk", "wonder", "about", "tell", "when", "whether", "spoken_of"}  # what the name of a task may look like
+_CHANGES = {"move", "delete", "rename", "place", "spoken_of"}
+
+
 class Deeds:
+    # ------------------------------------------------ one that is there already
+
+    def _there_already(self, text, now, mine):
+        """"There is a task named talk to CO, reschedule it for tomorrow": (what to do with "it", None), or (text, our answer)."""
+        if already.an_hour_before(text):
+            return text, Reply(t("I always remind you one hour before, and again when it is due."))
+        if already.without_a_name(text):
+            self._doing = Command("spoken_of")
+            return text, self._ask_its_name()
+        if already.only_reschedule(text):
+            return "reschedule it" if self.is_waiting and self._waiting[0] == "with_it" else "reschedule a task", None
+        there = already.read(text, now, mine, self.is_waiting and self._waiting[0] not in ("with_it", "when"))
+        if not there or not there.name:
+            return there.order if there else text, None
+        self._waiting, self._chosen, self._saying = None, None, there.order or text
+        if there.order and len(those := already.several(there.name, mine.tasks)) > 1:
+            self._it, self._lately = None, (tuple(x.id for x in those), now, self._turn - 1)
+            return re.sub(r"\bit\b", "them", there.order, count=1).replace(bangla.plain("এটা "), bangla.plain("ওগুলো") + " ", 1), None
+        self._doing = self._understand(there.order, now) if there.order else Command("spoken_of", there.name)
+        task, sorry = self._find(there.name)
+        if not task:
+            return text, sorry
+        self._it, self._lately = task.id, ((task.id,), now, self._turn - 1)
+        return (there.order, None) if there.order else (text, self._do_spoken_of(self._doing, now, task))
+
+    def _do_spoken_of(self, c, now, task=None):
+        """They only said that it is there. What they want with it is still to come."""
+        task = task or self._chosen
+        self._it = task.id
+        self.store.set("spoken_of", [task.id, now.isoformat()])
+        when = task.day and self._day_and_time(task, now)
+        return self._ask(_and(t("{title} is on your list, due {when}.", title=task.title, when=when) if when else t("{title} is on your list, with no date.", title=task.title), t("What should I do with it?")),
+                         "with_it", task.id, tasks=[task])
+
+    def _answer_with_it(self, command, text, now, task_id):
+        if command.kind == "no":
+            return Reply(t("Okay, never mind."))
+        return self._answer_when(command, text, now, task_id)  # only a time. Anything else is an order of its own
+
+    def _do_it_to(self, task, c, now):
+        self._doing, self._chosen = c, task
+        return getattr(self, "_do_" + c.kind)(replace(c, title=task.title), now)
+
+    def _ask_its_name(self, c=None):
+        return self._ask(t("Which task? Say its name too."), "its_name", c or self._doing)
+
+    def _answer_its_name(self, command, text, now, c):
+        """The name on its own, or "the task is talk to CO, for tomorrow at 5". None when they went on with something else."""
+        if command.kind == "no" and len(text.split()) < 4:
+            return Reply(t("Okay, never mind."))
+        name, at = already.answer(text, now, self._mine(now))
+        if not name or not best(name, self.store.tasks(), .85) and (command.kind not in _CAN_BE_A_NAME or already.is_new(text, self._mine(now))):
+            return None
+        if at and c.kind == "move" and not c.day:
+            c = replace(c, day=at.day, time=at.time, day_guessed=at.day_guessed)
+        self._doing, self._chosen = c, None
+        task, sorry = self._find(name)
+        return self._do_it_to(task, c, now) if task else sorry
+
+    def _not_there(self, wanted, now):
+        """Nothing is called like that. The nearest one may be what they mean, or it is still to be added."""
+        c, name = self._doing, self._typed(wanted) if self._typed else wanted
+        sorry = t("I can't find a task called {title}.", title=name)
+        if self._several or c.kind not in _CHANGES:
+            return Reply(sorry)
+        if near := already.nearest(wanted, self.store.tasks()):
+            return self._ask(_and(sorry, t("Do you mean {title}?", title=near.title)), "that_one", replace(c, title=wanted), near, yes_no=True, tasks=[near])
+        if c.kind == "spoken_of" or c.kind == "move" and c.day and not c.shift:
+            add = t("Should I add it for {when}?", when=self._day_and_time(c, now)) if c.day else t("Should I add it?")
+            return self._ask(_and(sorry, add), "instead", c, name, yes_no=True)
+        return Reply(sorry)
+
+    def _answer_instead(self, command, text, now, c, name):
+        if command.kind == "yes":
+            given = self._as_title(name, now)
+            return self._do_add(replace(given, day=given.day or c.day, time=given.time or c.time), now)
+        return self._answer_its_name(command, text, now, c)
+
     # ------------------------------------------------ which one, and undoing
 
     def _ask_which(self, tasks):
         """Two of their tasks fit what they said."""
         shown = [self._item(x, self.clock(), with_day=True) for x in tasks[:4]]
-        ask = self._ask(t("Which one do you mean?"), "which", self._doing, tasks[:4], tasks=tasks[:4])
+        ask = self._ask(_and(t("Which one do you mean?"), f"{', '.join(shown[:-1])}, {t('or')} {shown[-1]}?"), "which", self._doing, tasks[:4], tasks=tasks[:4])
         ask.choices = tuple(shown)
         return ask
 

@@ -559,3 +559,11 @@ def test_stays_quick_with_years_of_tasks(store, clock):
     start = watch.perf_counter()
     helper.hear("add job 5 for client 3 tomorrow")
     assert watch.perf_counter() - start < .5
+
+
+def test_a_noun_says_more_than_a_verb_about_where_it_goes(store, now):
+    office, personal = store.sections()
+    store.add_task("Read a book", section_id=personal.id, now=now)
+    store.add_task("Write the home page", section_id=office.id, now=now)
+    Assistant(store, clock=lambda: now).hear("add a task write a book")
+    assert {x.title: x.section_id for x in store.tasks()}["Write a book"] == personal.id
